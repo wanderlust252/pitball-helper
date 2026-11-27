@@ -71,7 +71,6 @@
       padding: 16px;
     }
 
-    /* 16x12 Town Map */
     .map-grid {
       display: grid;
       grid-template-columns: repeat(16, 1fr);
@@ -80,7 +79,6 @@
       padding: 8px;
       border-radius: 10px;
       border: 2px solid #30363d;
-      position: relative;
     }
     .cell {
       aspect-ratio: 1;
@@ -93,7 +91,6 @@
       text-align: center;
       color: #0d1117;
       user-select: none;
-      position: relative;
     }
     .cell.empty { background: var(--empty); color: #3d4451; border: 1px dashed #222733; }
     .cell.vet { background: var(--aura-vet); color: #fff; box-shadow: 0 0 0 2px rgba(88,166,255,0.45); }
@@ -110,7 +107,19 @@
     .cell.stone { background: var(--stone); }
     .cell.smine { background: #4b5563; color: #f9fafb; border: 1px solid #d1d5db; }
     .cell.gold { background: var(--gold); border: 1px solid #fef08a; }
-    .cell.launch { background: #ef4444; color: #fff; grid-column: span 2; aspect-ratio: auto; padding: 4px 0; }
+
+    .launch-bar {
+      margin-top: 8px;
+      background: linear-gradient(90deg, #1f2937, #991b1b, #1f2937);
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      text-align: center;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
 
     .legend {
       display: grid;
@@ -150,7 +159,7 @@
 <body>
   <div class="container">
     <h1>BALL x PIT — Sơ đồ Layout NG++ &amp; DLC NG+</h1>
-    <p class="subtitle">Tổng hợp theo meta cộng đồng (Steam Guides / r/BallxPit) đối chiếu với ảnh thị trấn hiện tại của bạn.</p>
+    <p class="subtitle">Phóng từ <strong>mép dưới hướng lên trên</strong> — đối chiếu theo meta cộng đồng (Steam Guides / r/BallxPit) và ảnh thị trấn hiện tại của bạn.</p>
 
     <div class="controls">
       <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án tối ưu (NG++ Endgame)</button>
@@ -160,6 +169,7 @@
     <div class="grid-wrap">
       <div class="board-card">
         <div id="map" class="map-grid"></div>
+        <div class="launch-bar">▲ MÉP DƯỚI: ĐIỂM PHÓNG HARVESTER (BẮN HƯỚNG LÊN TRÊN) ▲</div>
         <div class="legend">
           <div class="legend-item"><span class="swatch" style="background:var(--aura-vet)"></span>Veteran's Hut (XP Aura)</div>
           <div class="legend-item"><span class="swatch" style="background:#93c5fd"></span>Houses (trong vòng XP)</div>
@@ -169,14 +179,14 @@
           <div class="legend-item"><span class="swatch" style="background:var(--wheat)"></span>Wheat / Farm (40%)</div>
           <div class="legend-item"><span class="swatch" style="background:var(--wood)"></span>Forest / Lumber (33%)</div>
           <div class="legend-item"><span class="swatch" style="background:var(--stone)"></span>Stone / Stone Mine (26%)</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--gold)"></span>Gold Mine (nếu còn cần)</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--gold)"></span>Gold Mine</div>
         </div>
       </div>
 
       <div class="info-card">
         <h3 style="margin-top:0">Nguyên tắc từ cộng đồng (NG++ Meta)</h3>
         <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">
-          Ở NG++, Vàng (Gold) thường đã dư hàng triệu; nút thắt thực sự là <strong>Wheat / Wood / Stone</strong> để nuôi các nhà tăng chỉ số vô hạn (Hospital, Capitolium, Grand Museum...).
+          Harvester luôn phóng từ <strong>mép dưới hướng lên trên</strong>. Ở NG++, Vàng (Gold) thường đã dư; nút thắt thực sự là <strong>Wheat / Wood / Stone</strong> để nuôi các nhà tăng chỉ số vô hạn (Hospital, Capitolium, Grand Museum...).
         </p>
         <div class="badge">Tỷ lệ tiêu thụ chuẩn cộng đồng</div>
         <div class="ratio-bar">
@@ -199,45 +209,44 @@
     const MODES = {
       optimized: {
         notes: `
-          <h4 style="margin:0 0 6px;">Điểm cải thiện so với ảnh hiện tại:</h4>
+          <h4 style="margin:0 0 6px;">Điểm cải thiện (Bắn từ mép dưới lên):</h4>
           <ul>
-            <li><strong>Nửa trên (Aura Overlap):</strong> Chia làm 3 cụm rõ ràng: <em>Houses</em> bọc quanh <strong>Veteran's Hut</strong>; <em>Stat Buildings</em> bọc quanh <strong>Captain's Quarters</strong>; các nhà tăng vô hạn (Infinite Stat) đặt quanh <strong>Iron Fortress</strong>.</li>
-            <li><strong>Lúa mì (Wheat) lên phía trước / lấp kín lỗ hổng:</strong> Bóng đi xuyên qua lúa mì rất mượt để lấy đà, đồng thời giữ tỷ lệ ~40% Wheat.</li>
-            <li><strong>Hành lang hẹp (Corridor) + Cân bằng Đá/Gỗ:</strong> Thu gọn khối rừng quá lớn bên phải để tăng tỷ lệ <strong>Stone (~26%)</strong> và loại bỏ các ô trống chết ở giữa-trái.</li>
-            <li><strong>Passive Wings ở 2 rìa:</strong> Đặt Farm, Lumberyard, Stone Mine có công nhân gác ở 2 bên cánh để thu tự động 100%, không cần phụ thuộc bóng nảy vào góc chết.</li>
+            <li><strong>Nửa trên (Aura + Tường dội trên):</strong> Gom <em>Houses</em> quanh <strong>Veteran's Hut</strong>, <em>Stat Buildings</em> quanh <strong>Captain's Quarters</strong>, và <em>Infinite Stat</em> quanh <strong>Iron Fortress</strong>.</li>
+            <li><strong>Cửa vào ở mép dưới = Wheat (Lúa mì):</strong> Đặt Wheat ở hàng dưới/hành lang giữa để khi phóng từ dưới lên, bóng lướt xuyên qua lúa mì rất mượt, giữ tốc độ lao sâu vào các cụm mỏ/rừng phía trên.</li>
+            <li><strong>Cân bằng lại tỷ lệ (~40% Wheat / ~33% Wood / ~26% Stone):</strong> Thu gọn bớt khối rừng quá lớn bên phải để lấp kín các ô trống chết ở khu lúa mì và tăng thêm Đá/Farm.</li>
+            <li><strong>Khe nảy (Corridor) cho Wood/Stone Piercing:</strong> Sắp xếp Đá &amp; Rừng thành các dải gọn để nếu bạn bắn góc thấp từ mép dưới, bóng nảy qua lại liên tục thay vì lọt vào ô trống.</li>
           </ul>
         `,
-        // 16 cols x 12 rows
         rows: [
           "U,U,H,H,H,H,S,S,S,S,I,I,I,U,U,U",
           "U,H,H,VET,H,H,S,CAP,S,S,I,IRON,I,U,U,U",
           "U,H,H,H,H,S,S,S,S,I,I,I,U,U,U,U",
-          "U,U,U,U,U,U,U,L,L,U,U,U,U,U,U,U",
-          "SM,ST,ST,ST,W,W,W,W,W,W,W,W,FR,FR,FR,LB",
-          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,LB,FR,FR",
-          "ST,ST,SM,ST,W,W,W,G,G,W,W,W,FR,FR,FR,FR",
-          "SM,ST,ST,ST,W,W,W,G,G,W,W,W,FR,LB,FR,FR",
-          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,FR,FR,FR",
-          "ST,ST,SM,ST,ST,ST,W,W,W,W,ST,ST,FR,FR,LB,FR",
-          "SM,ST,ST,ST,ST,ST,ST,W,W,ST,ST,ST,ST,FR,FR,FR",
-          "ST,ST,SM,ST,ST,ST,ST,ST,ST,ST,ST,ST,ST,ST,FR,FR"
+          "U,U,U,U,U,U,U,U,U,U,U,U,U,U,U,U",
+          "SM,ST,ST,ST,ST,W,W,W,W,W,ST,FR,FR,FR,LB,FR",
+          "ST,SM,ST,ST,ST,W,F,W,W,F,ST,FR,LB,FR,FR,FR",
+          "ST,ST,SM,ST,W,W,W,G,G,W,W,FR,FR,FR,FR,FR",
+          "SM,ST,ST,ST,W,W,W,G,G,W,W,FR,LB,FR,FR,FR",
+          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,FR,LB,FR",
+          "ST,ST,SM,ST,W,W,W,W,W,W,W,W,W,FR,FR,FR",
+          "SM,ST,ST,W,W,W,W,W,W,W,W,W,W,W,FR,FR",
+          "ST,ST,W,W,W,W,W,W,W,W,W,W,W,W,W,W"
         ]
       },
       current: {
         notes: `
           <h4 style="margin:0 0 6px;">Nhận xét trên layout hiện tại của bạn:</h4>
           <ul>
-            <li><strong>Điểm tốt:</strong> Nửa trên đã tách riêng nhà/công trình buff; góc dưới-trái có 6 Stone Mines rất bài bản.</li>
-            <li><strong>Vấn đề 1 (Ô trống):</strong> Khu Lúa mì giữa-trái có nhiều ô đất trống xen kẽ, làm giảm sản lượng trên mỗi lượt lướt.</li>
-            <li><strong>Vấn đề 2 (Dư Gỗ, thiếu Đá/Lúa cân đối):</strong> Khối Rừng giữa-phải chiếm diện tích rất lớn (4 Lumberyards) trong khi Wheat bị chia lẻ và rải viền mỏng.</li>
-            <li><strong>Vấn đề 3 (Đặt thưa):</strong> Cụm Đá bên trái và cụm xanh bên phải đặt cách 1 ô phù hợp cho Passive, nhưng làm loãng đường bay nếu bạn thu hoạch chủ động.</li>
+            <li><strong>Điểm tốt:</strong> Đặt toàn bộ nhà Aura/Stat ở nửa trên và dồn tài nguyên xuống nửa dưới là hoàn toàn đúng hướng cho cách phóng từ mép dưới lên.</li>
+            <li><strong>Vấn đề 1 (Ô trống):</strong> Khu Lúa mì giữa-trái có nhiều ô đất trống xen kẽ, làm giảm sản lượng mỗi lượt phóng từ dưới lên.</li>
+            <li><strong>Vấn đề 2 (Dư Gỗ, thiếu cân đối Wheat/Stone):</strong> Khối Rừng giữa-phải chiếm diện tích rất lớn (4 Lumberyards) trong khi Wheat bị chia lẻ và rải viền mỏng.</li>
+            <li><strong>Vấn đề 3 (Đặt thưa):</strong> Cụm Đá bên trái và cụm xanh bên phải đặt cách 1 ô hợp cho Passive, nhưng có thể nén gọn hơn ở mép ngoài để nhường luồng bắn chính ở giữa.</li>
           </ul>
         `,
         rows: [
           "U,U,H,H,H,S,S,S,CAP,S,I,I,U,U,U,U",
           "U,H,VET,H,H,S,S,S,S,I,IRON,I,U,U,U,U",
           "U,H,H,H,U,U,U,U,U,U,U,U,U,U,U,U",
-          "U,U,U,U,U,U,L,L,U,U,U,U,U,U,U,U",
+          "U,U,U,U,U,U,U,U,U,U,U,U,U,U,U,U",
           "ST,SM,ST,W,W,E,W,U,W,W,W,W,W,W,W,W",
           "ST,ST,ST,W,F,W,E,W,SM,ST,SM,ST,SM,FR,FR,FR",
           "SM,ST,SM,W,E,W,W,W,ST,ST,ST,ST,ST,FR,LB,FR",
@@ -265,8 +274,7 @@
       LB: { cls: "lumber", text: "LM" },
       ST: { cls: "stone", text: "S" },
       SM: { cls: "smine", text: "SM" },
-      G: { cls: "gold", text: "G" },
-      L: { cls: "launch", text: "PHÓNG" }
+      G: { cls: "gold", text: "G" }
     };
 
     function renderMode(modeKey) {
@@ -281,16 +289,7 @@
       mode.rows.forEach((rowStr) => {
         const tokens = rowStr.split(",");
         for (let i = 0; i < tokens.length; i++) {
-          const tok = tokens[i];
-          if (tok === "L" && tokens[i + 1] === "L") {
-            const div = document.createElement("div");
-            div.className = "cell launch";
-            div.textContent = "CỬA PHÓNG";
-            mapEl.appendChild(div);
-            i++;
-            continue;
-          }
-          const info = LABELS[tok] || LABELS.E;
+          const info = LABELS[tokens[i]] || LABELS.E;
           const div = document.createElement("div");
           div.className = `cell ${info.cls}`;
           div.textContent = info.text;
