@@ -2,6 +2,7 @@
 """Verify BALL x PIT layout coverage, overlap, and building placement in layout-blueprint.html."""
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -9,13 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HTML_PATH = ROOT / "layout-blueprint.html"
 
-# Harvest radius (in tiles outward from a 2x2 building footprint)
+# Harvest range from building center (in tiles, matching Assembly-CSharp.dll GetRange)
 HARVEST_RULES = {
-    "smine": {"radius": 1, "target": "stone", "name": "Stone Mine"},
-    "farm": {"radius": 2, "target": "wheat", "name": "Farm"},
-    "whouse": {"radius": 2, "target": "wheat", "name": "Wheat House"},
-    "lumber": {"radius": 2, "target": "wood", "name": "Lumberyard"},
-    "fhouse": {"radius": 2, "target": "wood", "name": "Wood House"},
+    "smine": {"center_radius": 2, "target": "stone", "name": "Stone Mine"},
+    "shouse": {"center_radius": 2, "target": "stone", "name": "Hovel (Theater)"},
+    "farm": {"center_radius": 3, "target": "wheat", "name": "Farm"},
+    "whouse": {"center_radius": 3, "target": "wheat", "name": "Wheat House"},
+    "lumber": {"center_radius": 3, "target": "wood", "name": "Lumberyard"},
+    "fhouse": {"center_radius": 3, "target": "wood", "name": "Wood House"},
 }
 
 
@@ -55,36 +57,49 @@ def verify():
     occupied = [[None for _ in range(cols)] for _ in range(rows)]
     placement_errors = []
 
-    for cx, cy, w, h, cls, label in blocks:
-        for r in range(cy - 1, cy - 1 + h):
-            for c in range(cx - 1, cx - 1 + w):
-                if not (0 <= r < rows and 0 <= c < cols):
-                    placement_errors.append(f"Out of bounds: {label} at ({cx},{cy})")
-                    continue
-                if occupied[r][c] is not None:
-                    # Allow Aura hubs (vet/cap/iron) to sit inside their own cluster rectangle (house/stat/inf)
-                    prev = occupied[r][c]
-                    if not (
-                        (prev == "house" and cls == "vet")
-                        or (prev == "stat" and cls == "cap")
-                        or (prev == "inf" and cls == "iron")
-                    ):
-                        placement_errors.append(
-                            f"Overlap at (col={c+1}, row={r+1}): {prev} vs {cls} ({label})"
-                        )
-                occupied[r][c] = cls
-                grid[r][c] = cls
+    for item in blocks:
+        cx, cy, w, h, cls, label = item[:6]
+        shape_cells = item[7] if len(item) > 7 else None
+        iter_cells = (
+            [(cy - 1 + dy, cx - 1 + dx) for dx, dy in shape_cells]
+            if isinstance(shape_cells, list) and shape_cells
+            else [(r, c) for r in range(cy - 1, cy - 1 + h) for c in range(cx - 1, cx - 1 + w)]
+        )
+        for r, c in iter_cells:
+            if not (0 <= r < rows and 0 <= c < cols):
+                placement_errors.append(f"Out of bounds: {label} at ({cx},{cy})")
+                continue
+            if occupied[r][c] is not None:
+                # Allow Aura hubs (vet/cap/iron) to sit inside their own cluster rectangle (house/stat/inf)
+                prev = occupied[r][c]
+                if not (
+                    (prev == "house" and cls == "vet")
+                    or (prev == "stat" and cls == "cap")
+                    or (prev == "inf" and cls == "iron")
+                ):
+                    placement_errors.append(
+                        f"Overlap at (col={c+1}, row={r+1}): {prev} vs {cls} ({label})"
+                    )
+            occupied[r][c] = cls
+            grid[r][c] = cls
 
     # Coverage check for passive harvest buildings
     coverage = {t: [[0 for _ in range(cols)] for _ in range(rows)] for t in ("stone", "wheat", "wood")}
-    for cx, cy, w, h, cls, label in blocks:
+    for item in blocks:
+        cx, cy, w, h, cls, label = item[:6]
         if cls not in HARVEST_RULES:
             continue
         rule = HARVEST_RULES[cls]
-        rad = rule["radius"]
         target = rule["target"]
-        for r in range(cy - 1 - rad, cy - 1 + h + rad):
-            for c in range(cx - 1 - rad, cx - 1 + w + rad):
+        cr = rule["center_radius"]
+        center_r = cy - 1 + h / 2.0
+        center_c = cx - 1 + w / 2.0
+        r_min = math.floor(center_r - cr)
+        r_max = math.ceil(center_r + cr)
+        c_min = math.floor(center_c - cr)
+        c_max = math.ceil(center_c + cr)
+        for r in range(r_min, r_max):
+            for c in range(c_min, c_max):
                 if 0 <= r < rows and 0 <= c < cols and grid[r][c] == target:
                     coverage[target][r][c] += 1
 

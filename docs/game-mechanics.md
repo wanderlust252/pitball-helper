@@ -6,6 +6,7 @@
 
 ## 1. Cơ chế Harvest & Xây dựng thị trấn (New Ballbylon)
 
+- **Kích thước bản đồ tối đa (đọc từ `BaseChunks` trong game):** Lưới **5 × 5 chunks**, mỗi chunk **8 × 6 ô** -> tổng kích thước chuẩn là **40 cột × 30 hàng** (**1.200 ô**; mỗi ô = `1.125` đơn vị thế giới).
 - **Điểm phóng Harvester:** Luôn phóng từ **mép dưới cùng (bottom edge)** của bản đồ, nhắm **hướng lên trên** vào thị trấn.
 - **Tương tác ô tài nguyên:**
   - **Wheat (Lúa mì):** Nhân vật đi xuyên qua mượt, ít mất đà -> lý tưởng đặt ở hàng đầu/lối vào phía dưới hoặc làm đường dẫn.

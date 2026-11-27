@@ -38,7 +38,45 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
       margin-bottom: 16px;
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      flex-wrap: wrap;
+    }
+    .search-box input {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      min-width: 260px;
+      outline: none;
+    }
+    .search-box input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+    .search-count {
+      font-size: 12px;
+      color: var(--muted);
+      min-width: 72px;
+    }
+    .block.hl-dim {
+      opacity: 0.2;
+      filter: grayscale(0.65);
+    }
+    .block.hl-match {
+      outline: 2px solid #facc15;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+      z-index: 12 !important;
+      opacity: 1 !important;
+      filter: none !important;
     }
     button {
       background: var(--panel);
@@ -72,11 +110,11 @@
       padding: 16px;
     }
 
-    /* 42x26 grid matching actual NG++ expanded town map */
+    /* 40x30 grid (5x5 chunks of 8x6 tiles) from game data */
     .map-grid {
       display: grid;
-      grid-template-columns: repeat(42, minmax(0, 1fr));
-      grid-template-rows: repeat(26, 17px);
+      grid-template-columns: repeat(40, minmax(0, 1fr));
+      grid-template-rows: repeat(30, 16px);
       gap: 1.5px;
       background: #0b0d12;
       padding: 8px;
@@ -118,6 +156,7 @@
     .fhouse { background: #16a34a; color: #ffffff; }
     .stone { background: var(--stone); color: #0f172a; }
     .smine { background: #374151; color: #f9fafb; }
+    .shouse { background: #52525b; color: #fafafa; }
     .gold { background: var(--gold); color: #1c1917; }
     .crystal { background: #0f766e; color: #ccfbf1; }
     .ctile { background: var(--crystal); color: #042f2e; }
@@ -148,16 +187,49 @@
 
     ul { padding-left: 18px; margin: 8px 0; }
     li { margin-bottom: 6px; font-size: 13.5px; }
+
+    .block:hover {
+      outline: 1.5px solid #fff;
+      z-index: 5;
+      cursor: help;
+    }
+    #tooltip {
+      position: fixed;
+      pointer-events: none;
+      display: none;
+      z-index: 100;
+      background: #0b0d12;
+      border: 1px solid #4b5563;
+      color: #f9fafb;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.4;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      max-width: 260px;
+    }
+    #tooltip .tip-sub {
+      color: #9ca3af;
+      font-size: 11px;
+      margin-top: 2px;
+    }
   </style>
 </head>
 <body>
+  <div id="tooltip"></div>
   <div class="container">
     <h1>BALL x PIT — Sơ đồ Layout chuẩn bán kính từng loại mỏ</h1>
     <p class="subtitle"><strong>Stone Mine:</strong> bán kính <strong>1 ô</strong> (vùng 4×4, cách nhau <strong>2 ô</strong>). <strong>Lumberyard &amp; Farm:</strong> bán kính <strong>2 ô</strong> (vùng 6×6, cách nhau <strong>4 ô</strong>). Phóng từ <strong>mép dưới lên</strong>.</p>
 
     <div class="controls">
-      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (Chuẩn 4-tile spacing)</button>
+      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (Tiết kiệm diện tích &amp; tối ưu Aura)</button>
       <button id="btn-cur" onclick="renderMode('current')">Mô phỏng đúng Layout hiện tại của bạn</button>
+      <div class="search-box">
+        <input id="search-input" type="search" list="building-list" placeholder="Tìm nhà (vd: GoldMine, VeteranHut...)" oninput="applySearch()" />
+        <datalist id="building-list"></datalist>
+        <span id="search-count" class="search-count"></span>
+        <button id="btn-clear-search" onclick="clearSearch()" style="display:none">Xóa lọc</button>
+      </div>
     </div>
 
     <div class="grid-wrap">
@@ -186,107 +258,39 @@
   </div>
 
   <script>
-    const COLS = 42;
-    const ROWS = 26;
+    const COLS = 40;
+    const ROWS = 30;
 
     const MODES = {
       optimized: {
         bgDefault: "empty",
         notes: `
           <ul>
-            <li><strong>Kích thước thật bản đồ NG++ (~42×26 ô):</strong> Khu đô thị ở trên (42×10), khu thu hoạch ở dưới (42×16 = 672 ô).</li>
-            <li><strong>Khu Đá (Cột 1–16, Hàng 11–26 = 16×16):</strong> Xếp vừa khít <strong>16 Stone Mines</strong> (4×4 mỏ, bán kính 1 ô, cách nhau 2 ô) -> phủ <strong>192 ô đá</strong>, 0% overlap, 0 ô sót!</li>
-            <li><strong>Khu Lúa mì (Cột 17–28, Hàng 11–22 = 12×12):</strong> <strong>4 Farms / Wheat House</strong> (bán kính 2 ô, cách nhau 4 ô) -> phủ <strong>128 ô lúa mì</strong>, lấp kín toàn bộ ô trống chết.</li>
-            <li><strong>Khu Rừng (Cột 29–40, Hàng 11–22 = 12×12 + Cột 35–42, Hàng 23–26):</strong> Giữ nguyên cụm <strong>3 Lumber + 1 Wood House</strong> (cách 4 ô) + <strong>1 Lumber</strong> phụ -> tổng <strong>4 Lumber + 1 Wood House</strong> đúng như bạn đang có, phủ kín 100%!</li>
-            <li><strong>Dải đáy giữa (Cột 17–34, Hàng 23–26 = 18×4):</strong> Có thể đặt thêm <strong>Stone Mines</strong> hoặc <strong>Gold Mines</strong> tùy nhu cầu.</li>
+            <li><strong>Tối ưu 100% khu thu hoạch (0 ô trống thừa, ưu tiên Đá &gt; Gỗ &gt; Lúa — tổng 555 ô):</strong>
+              <ul>
+                <li><strong>Đá (228 ô — ưu tiên #1):</strong> <strong>19 <code>IdleStoneMine</code></strong> (16 mỏ trái + 3 mỏ đáy phải lấp kín Cột 29–40). Đưa <code>Hovel</code> (1×3) lên khu đô thị giúp tăng thêm +7 ô đá so với việc nhét <code>Hovel</code> (5×5) vào góc 12×4.</li>
+                <li><strong>Gỗ (198 ô — ưu tiên #2):</strong> <strong>5 <code>IdleLumberyard</code> + <code>CozyHome</code> (xoay 2×3 = 6×7)</strong> phủ kín Cột 17–28 (Hàng 13–18) &amp; Cột 29–40 (Hàng 14–26).</li>
+                <li><strong>Lúa (129 ô — ưu tiên #3):</strong> <strong>3 <code>IdleFarm</code> + <code>SingleFamilyHome</code> (6×6)</strong> đặt ngay mặt đáy trung tâm (Cột 17–28, Hàng 19–30) làm hành lang phóng mượt.</li>
+              </ul>
+            </li>
+            <li><strong>Chặn kín 100% biên nảy (0 lỗ hở)</strong> + <strong>3 cụm Aura</strong> ở khu đô thị (87 nhà còn lại, gồm <code>Hovel</code> ăn +EXP từ <code>VeteranHut</code>).</li>
           </ul>
         `,
-        fills: [
-          [1, 1, 42, 10, "util", ""],
-          [1, 11, 16, 16, "stone", "S"],
-          [17, 11, 12, 12, "wheat", "W"],
-          [17, 23, 12, 4, "stone", "S"],
-          [29, 11, 12, 12, "wood", "WD"],
-          [29, 23, 12, 4, "stone", "S"],
-          [41, 11, 2, 16, "empty", ""]
-        ],
-        blocks: [
-          // Top Aura clusters (42x10)
-          [4, 2, 9, 7, "house", "Houses"],
-          [7, 4, 2, 2, "vet", "Vet Hut"],
-          [15, 2, 10, 7, "stat", "Stat Bldgs"],
-          [19, 4, 2, 2, "cap", "Cap Qtr"],
-          [27, 2, 10, 7, "inf", "Infinite"],
-          [31, 4, 2, 2, "iron", "Iron Fort"],
-          [1, 1, 2, 2, "util", "Market"],
-          [40, 1, 2, 2, "util", "DLC"],
-
-          // 16 Stone Mines (4x4 grid in 16x16, 1-tile outer / 2-tile gap)
-          [2, 12, 2, 2, "smine", "SM"], [6, 12, 2, 2, "smine", "SM"], [10, 12, 2, 2, "smine", "SM"], [14, 12, 2, 2, "smine", "SM"],
-          [2, 16, 2, 2, "smine", "SM"], [6, 16, 2, 2, "smine", "SM"], [10, 16, 2, 2, "smine", "SM"], [14, 16, 2, 2, "smine", "SM"],
-          [2, 20, 2, 2, "smine", "SM"], [6, 20, 2, 2, "smine", "SM"], [10, 20, 2, 2, "smine", "SM"], [14, 20, 2, 2, "smine", "SM"],
-          [2, 24, 2, 2, "smine", "SM"], [6, 24, 2, 2, "smine", "SM"], [10, 24, 2, 2, "smine", "SM"], [14, 24, 2, 2, "smine", "SM"],
-
-          // Wheat 12x12 (4 Farms / Wheat House, 2-tile outer / 4-tile gap)
-          [19, 13, 2, 2, "farm", "Farm"], [25, 13, 2, 2, "farm", "Farm"],
-          [19, 19, 2, 2, "whouse", "W.Hs"], [25, 19, 2, 2, "farm", "Farm"],
-
-          // Forest 12x12 (3 Lumber + 1 Wood House, 2-tile outer / 4-tile gap)
-          [31, 13, 2, 2, "lumber", "Lum"], [37, 13, 2, 2, "lumber", "Lum"],
-          [31, 19, 2, 2, "fhouse", "Wd.Hs"], [37, 19, 2, 2, "lumber", "Lum"],
-
-          // Bottom strip (17..42, rows 23..26): 6 extra Stone Mines (1-tile outer / 2-tile gap)
-          [18, 24, 2, 2, "smine", "SM"], [22, 24, 2, 2, "smine", "SM"], [26, 24, 2, 2, "smine", "SM"],
-          [30, 24, 2, 2, "smine", "SM"], [34, 24, 2, 2, "smine", "SM"], [38, 24, 2, 2, "smine", "SM"]
-        ]
+        fills: [[1, 1, 16, 14, "empty", ""], [17, 1, 12, 12, "empty", ""], [29, 1, 6, 13, "empty", ""], [35, 1, 6, 14, "empty", ""], [1, 15, 16, 16, "stone", "S"], [17, 13, 12, 6, "wood", "WD"], [17, 19, 12, 12, "wheat", "W"], [29, 14, 6, 7, "wood", "WD"], [35, 15, 6, 6, "wood", "WD"], [29, 21, 12, 6, "wood", "WD"], [29, 27, 12, 4, "stone", "S"]],
+        blocks: [[31, 11, 4, 3, "iron", "Floati", "FloatingFortress2 (Lv.2, rot=0, 4x3)", [[0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2]]], [27, 11, 5, 3, "iron", "Floati", "FloatingFortress (Lv.2, rot=2, 5x3)", [[0, 1], [1, 1], [2, 0], [2, 1], [2, 2], [3, 1], [3, 2], [4, 1]]], [35, 11, 3, 4, "iron", "Floati", "FloatingFortress3 (Lv.2, rot=3, 3x4)", [[0, 2], [1, 0], [1, 1], [1, 2], [1, 3], [2, 2]]], [37, 13, 4, 2, "iron", "Floati", "FloatingFortress4 (Lv.2, rot=3, 4x2)", [[0, 1], [1, 0], [1, 1], [2, 1], [3, 0], [3, 1]]], [7, 14, 3, 1, "vet", "Vetera", "VeteranHut (Lv.2, rot=1, 3x1)"], [23, 9, 4, 4, "util", "Endura", "EnduranceStatue (Lv.10, rot=2, 4x4)", [[0, 2], [0, 3], [1, 2], [1, 3], [2, 2], [2, 3], [3, 0], [3, 1], [3, 2], [3, 3]]], [31, 9, 5, 3, "util", "Intell", "IntelligenceStatue (Lv.20, rot=0, 5x3)", [[0, 1], [0, 2], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [4, 1], [4, 2]]], [35, 7, 3, 4, "util", "Leader", "LeadershipStatue (Lv.4, rot=0, 3x4)", [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 1], [2, 2]]], [31, 6, 4, 3, "util", "SpeedS", "SpeedStatue (Lv.9, rot=2, 4x3)", [[0, 1], [0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2]]], [37, 9, 3, 4, "util", "Streng", "StrengthStatue (Lv.24, rot=1, 3x4)", [[0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 1], [2, 2], [2, 3]]], [37, 6, 4, 3, "util", "Dexter", "DexterityStatue (Lv.24, rot=3, 4x3)", [[0, 0], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 1], [3, 2]]], [14, 12, 3, 3, "house", "LogCab", "LogCabin (Lv.2, rot=0, 3x3)"], [2, 12, 5, 3, "house", "Mansio", "Mansion (Lv.2, rot=2, 5x3)", [[0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 1], [3, 2], [4, 2]]], [10, 12, 3, 3, "house", "Hidden", "HiddenTemple (Lv.2, rot=2, 3x3)", [[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]]], [17, 9, 3, 4, "house", "StoneD", "StoneDomain (Lv.2, rot=3, 3x4)", [[0, 0], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 3]]], [8, 10, 2, 4, "house", "Falcon", "FalconryHut (Lv.2, rot=3, 2x4)", [[0, 0], [0, 1], [0, 2], [0, 3], [1, 2], [1, 3]]], [9, 9, 2, 3, "house", "Mausol", "Mausoleum (Lv.2, rot=2, 2x3)"], [6, 8, 3, 4, "house", "Monast", "Monastery (Lv.2, rot=0, 3x4)", [[0, 1], [1, 0], [1, 1], [1, 2], [1, 3], [2, 1]]], [5, 10, 2, 3, "house", "Staffs", "StaffsQuarters (Lv.2, rot=1, 2x3)"], [11, 9, 3, 3, "house", "BrickH", "BrickHouse (Lv.2, rot=0, 3x3)", [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]]], [8, 7, 3, 2, "cap", "Captai", "CaptainQuarters (Lv.2, rot=1, 3x2)", [[0, 1], [1, 0], [1, 1], [2, 0], [2, 1]]], [4, 8, 3, 2, "house", "Chisel", "ChiseledDwelling (Lv.2, rot=0, 3x2)", [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0]]], [11, 7, 3, 3, "house", "Lab", "Lab (Lv.2, rot=2, 3x3)", [[0, 1], [0, 2], [1, 0], [1, 1], [2, 1]]], [7, 6, 3, 2, "house", "PartyH", "PartyHouse (Lv.2, rot=3, 3x2)", [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0]]], [10, 5, 3, 3, "house", "Unstab", "UnstableTower (Lv.2, rot=3, 3x3)", [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]]], [20, 11, 3, 2, "house", "Villa", "Villa (Lv.2, rot=0, 3x2)", [[0, 0], [0, 1], [1, 1], [2, 0], [2, 1]]], [3, 10, 2, 2, "house", "GlassH", "GlassHouse (Lv.2, rot=0, 2x2)"], [5, 6, 2, 2, "house", "RockyH", "RockyHill (Lv.2, rot=0, 2x2)"], [14, 10, 2, 2, "house", "Unwall", "UnwalledGarden (Lv.2, rot=0, 2x2)"], [6, 12, 2, 2, "house", "Campgr", "Campground (Lv.2, rot=1, 2x2)", [[0, 1], [1, 0], [1, 1]]], [1, 13, 2, 2, "house", "Copper", "CopperCottage (Lv.2, rot=0, 2x2)", [[0, 0], [0, 1], [1, 0]]], [13, 12, 1, 3, "house", "Dis", "DisheveledStudio (Lv.2, rot=1, 1x3)"], [13, 8, 2, 2, "house", "GuardH", "GuardHouse (Lv.2, rot=1, 2x2)", [[0, 1], [1, 0], [1, 1]]], [2, 11, 2, 2, "house", "Haunte", "HauntedHouse (Lv.2, rot=2, 2x2)", [[0, 0], [0, 1], [1, 1]]], [8, 5, 3, 1, "house", "Hovel", "Hovel (Lv.2, rot=0, 3x1)"], [3, 7, 2, 2, "house", "Sherif", "SheriffOffice (Lv.2, rot=0, 2x2)", [[0, 0], [0, 1], [1, 0]]], [5, 5, 3, 1, "house", "SoupKi", "SoupKitchen (Lv.2, rot=2, 3x1)"], [21, 8, 5, 3, "util", "Advent", "AdventurersGuild (Lv.0, rot=2, 5x3)", [[0, 2], [1, 0], [1, 1], [1, 2], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2], [4, 2]]], [20, 6, 3, 4, "util", "Carpen", "Carpenter (Lv.0, rot=3, 3x4)", [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 1]]], [24, 7, 5, 3, "util", "Evolut", "EvolutionChamber (Lv.0, rot=0, 5x3)", [[0, 0], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [3, 0], [3, 1], [3, 2], [4, 0]]], [23, 4, 4, 3, "crystal", "Fissio", "FissionChamber (Lv.1, rot=2, 4x3)", [[0, 1], [0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2]]], [17, 5, 3, 4, "crystal", "Furnac", "Furnace (Lv.1, rot=2, 3x4)", [[0, 0], [0, 1], [0, 2], [0, 3], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]], [21, 3, 4, 3, "util", "IdleMa", "IdleManagement (Lv.2, rot=0, 4x3)", [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [3, 0], [3, 1]]], [28, 7, 3, 4, "util", "Medita", "MeditationTent (Lv.0, rot=1, 3x4)", [[0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 1], [2, 2], [2, 3]]], [18, 2, 3, 4, "util", "RelicC", "RelicCollector (Lv.0, rot=1, 3x4)", [[0, 0], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3], [2, 0], [2, 1], [2, 2], [2, 3]]], [27, 4, 3, 3, "util", "Antiqu", "AntiqueShop (Lv.2, rot=0, 3x3)"], [23, 1, 4, 3, "util", "BagMak", "BagMaker (Lv.0, rot=0, 4x3)", [[0, 0], [0, 1], [1, 0], [2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2]]], [14, 5, 3, 4, "util", "Gemsmi", "Gemsmith (Lv.2, rot=0, 3x4)", [[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]], [15, 3, 3, 3, "util", "Abbey", "Abbey (Lv.2, rot=0, 3x3)", [[0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1]]], [30, 4, 2, 3, "util", "Archer", "ArcheryRange (Lv.4, rot=2, 2x3)"], [27, 2, 4, 2, "util", "Diplom", "DiplomacyHall (Lv.4, rot=2, 4x2)", [[0, 1], [1, 0], [1, 1], [2, 0], [2, 1], [3, 1]]], [14, 2, 2, 3, "util", "Exorci", "Exorcist (Lv.4, rot=3, 2x3)"], [30, 1, 3, 3, "util", "Masseu", "Masseuse (Lv.2, rot=3, 3x3)", [[0, 1], [1, 0], [1, 1], [1, 2], [2, 0], [2, 2]]], [32, 3, 3, 3, "util", "MatchM", "MatchMaker (Lv.2, rot=2, 3x3)", [[0, 1], [0, 2], [1, 0], [1, 1], [2, 1], [2, 2]]], [15, 1, 4, 2, "util", "Univer", "University (Lv.4, rot=0, 4x2)", [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0]]], [12, 3, 2, 3, "util", "Wheelw", "Wheelwright (Lv.4, rot=3, 2x3)"], [20, 1, 3, 2, "util", "Candle", "CandleMaker (Lv.1, rot=0, 3x2)", [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1]]], [11, 1, 2, 4, "util", "Cobble", "Cobbler (Lv.2, rot=2, 2x4)", [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0]]], [16, 9, 2, 3, "util", "Gamble", "GamblersDen (Lv.2, rot=3, 2x3)", [[0, 0], [0, 1], [0, 2], [1, 1], [1, 2]]], [33, 2, 3, 2, "util", "Jewele", "Jeweler (Lv.1, rot=1, 3x2)", [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1]]], [35, 4, 2, 3, "util", "Magnet", "MagnetFactory (Lv.2, rot=1, 2x3)", [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2]]], [9, 2, 2, 3, "util", "Market", "Market (Lv.2, rot=1, 2x3)", [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]]], [36, 3, 2, 3, "util", "Milita", "MilitaryAcademy (Lv.4, rot=1, 2x3)", [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]]], [7, 2, 3, 3, "util", "Necrom", "Necromancer (Lv.2, rot=2, 3x3)", [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]]], [35, 1, 3, 2, "util", "Alchem", "Alchemist (Lv.4, rot=0, 3x2)", [[0, 0], [1, 0], [1, 1], [2, 0]]], [27, 10, 2, 2, "util", "Barrac", "Barracks (Lv.4, rot=0, 2x2)"], [38, 4, 2, 2, "util", "Clinic", "Clinic (Lv.4, rot=0, 2x2)"], [38, 2, 2, 2, "util", "Consul", "Consulate (Lv.4, rot=0, 2x2)"], [5, 3, 2, 2, "util", "GuildH", "GuildHall (Lv.0, rot=0, 2x2)"], [6, 1, 2, 2, "util", "Gunsmi", "Gunsmith (Lv.4, rot=0, 2x2)"], [3, 5, 2, 2, "util", "IdleLa", "IdleLauncher (Lv.2, rot=0, 2x2)"], [4, 1, 2, 2, "util", "School", "Schoolhouse (Lv.4, rot=0, 2x2)"], [3, 3, 2, 2, "util", "Shoema", "Shoemaker (Lv.4, rot=0, 2x2)"], [1, 9, 2, 2, "util", "WatchT", "WatchTower (Lv.2, rot=0, 2x2)"], [23, 8, 1, 1, "util", "Wis", "WishingWell (Lv.2, rot=2, 1x1)"], [35, 14, 1, 1, "util", "All", "AlleysIdol (Lv.0, rot=0, 1x1)"], [21, 11, 1, 1, "util", "Bat", "BattlefieldIdol (Lv.0, rot=0, 1x1)"], [20, 10, 1, 1, "util", "Cas", "CastleIdol (Lv.0, rot=0, 1x1)"], [19, 11, 1, 1, "util", "Des", "DesertIdol (Lv.0, rot=0, 1x1)"], [19, 10, 1, 1, "util", "Gra", "GraveyardIdol (Lv.0, rot=0, 1x1)"], [23, 7, 1, 1, "util", "Hea", "HeavenIdol (Lv.0, rot=0, 1x1)"], [30, 11, 1, 1, "util", "Hel", "HellIdol (Lv.0, rot=0, 1x1)"], [15, 9, 1, 1, "util", "Moo", "MoonIdol (Lv.0, rot=0, 1x1)"], [31, 9, 1, 1, "util", "Sav", "SavannaIdol (Lv.0, rot=0, 1x1)"], [18, 4, 1, 1, "util", "Sew", "SewersIdol (Lv.0, rot=2, 1x1)"], [32, 12, 1, 1, "util", "Shr", "ShroomIdol (Lv.0, rot=0, 1x1)"], [13, 11, 1, 1, "util", "Spi", "SpireIdol (Lv.0, rot=0, 1x1)"], [2, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [10, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [14, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [2, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [10, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [14, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [2, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [10, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [14, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [2, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [10, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [14, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [19, 15, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [25, 15, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [19, 21, 2, 2, "farm", "IdleFa", "IdleFarm (Lv.2, rot=0, 2x2)"], [25, 21, 2, 2, "farm", "IdleFa", "IdleFarm (Lv.2, rot=0, 2x2)"], [19, 27, 2, 2, "whouse", "Single", "SingleFamilyHome (Lv.2, rot=0, 2x2 — Thu Wheat 6x6)", [[0, 1], [1, 1], [1, 0]]], [25, 27, 2, 2, "farm", "IdleFa", "IdleFarm (Lv.2, rot=0, 2x2)"], [31, 16, 2, 3, "fhouse", "CozyHo", "CozyHome (Lv.2, rot=1, 2x3 — Thu Gỗ 6x7)", [[1, 2], [0, 1], [1, 1], [1, 0]]], [37, 17, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [31, 23, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [37, 23, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [30, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [34, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [38, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"]]
       },
       current: {
         bgDefault: "empty",
         notes: `
           <ul>
-            <li><strong>Bản đồ thật của bạn (~42×26 ô):</strong></li>
-            <li><strong>Trái:</strong> 8 <em>Stone Mines</em> (2×4 mỏ) đặt chuẩn 2 ô.</li>
-            <li><strong>Giữa-trái &amp; giữa-dưới:</strong> Khu <em>Wheat</em> (có <em>Farm</em> + <em>Wheat House</em> + các ô trống) và 6 mỏ tối màu (2×3).</li>
-            <li><strong>Giữa-phải:</strong> Khối <em>Forest</em> 12×12 (3 <em>Lumber</em> + 1 <em>Wood House</em>) đặt chuẩn 4 ô.</li>
-            <li><strong>Mép phải:</strong> 5 cụm DLC/Crystal + 1 <em>Lumberyard</em> nhỏ.</li>
+            <li><strong>Đọc trực tiếp từ file save <code>meta1.yankai</code> (40×30 ô):</strong> 120 công trình + 548 ô tài nguyên (163 DenseWheat, 184 GrandTree, 201 GraniteSlab).</li>
+            <li><strong>14 IdleStoneMine (bán kính 1 ô):</strong> 8 mỏ bên trái + 4 mỏ trên-giữa + 2 mỏ dưới-phải.</li>
+            <li><strong>4 IdleLumberyard + 1 IdleFarm + 8 GoldMine:</strong> Bố trí chính xác theo tọa độ trong save game.</li>
+            <li><strong>Rê chuột vào từng ô</strong> để xem tên công trình gốc trong game (<em>FloatingFortress, VeteranHut, CaptainQuarters, WishingWell...</em>) và cấp nâng cấp.</li>
           </ul>
         `,
-        fills: [
-          [1, 1, 42, 10, "util", ""],
-          [1, 11, 8, 16, "stone", "S"],
-          [9, 11, 11, 16, "wheat", "W"],
-          [20, 15, 13, 12, "wood", "WD"],
-          [20, 11, 13, 4, "ctile", "CR"],
-          [33, 11, 10, 16, "ctile", "CR"]
-        ],
-        blocks: [
-          [7, 4, 2, 2, "vet", "Vet Hut"],
-          [19, 4, 2, 2, "cap", "Cap Qtr"],
-          [31, 4, 2, 2, "iron", "Iron Fort"],
-
-          // Left 8 Stone Mines (2x4)
-          [2, 12, 2, 2, "smine", "SM"], [6, 12, 2, 2, "smine", "SM"],
-          [2, 16, 2, 2, "smine", "SM"], [6, 16, 2, 2, "smine", "SM"],
-          [2, 20, 2, 2, "smine", "SM"], [6, 20, 2, 2, "smine", "SM"],
-          [2, 24, 2, 2, "smine", "SM"], [6, 24, 2, 2, "smine", "SM"],
-
-          // Wheat + dead spaces + 6 center mines
-          [10, 15, 2, 2, "farm", "Farm"],
-          [12, 12, 3, 2, "empty", "Trống"],
-          [10, 24, 2, 2, "whouse", "W.Hs"],
-          [15, 18, 2, 2, "gold", "M"], [18, 18, 2, 2, "gold", "M"],
-          [15, 21, 2, 2, "gold", "M"], [18, 21, 2, 2, "gold", "M"],
-          [15, 24, 2, 2, "gold", "M"], [18, 24, 2, 2, "gold", "M"],
-
-          // Big Forest (3 Lumber + 1 Wood House)
-          [22, 17, 2, 2, "lumber", "Lum"], [28, 17, 2, 2, "lumber", "Lum"],
-          [22, 23, 2, 2, "fhouse", "Wd.Hs"], [28, 23, 2, 2, "lumber", "Lum"],
-
-          // Right: 5 Crystal + 1 small Lumber
-          [22, 12, 2, 2, "crystal", "DLC"], [26, 12, 2, 2, "crystal", "DLC"], [30, 12, 2, 2, "crystal", "DLC"],
-          [36, 14, 2, 2, "lumber", "Lum"],
-          [34, 22, 2, 2, "crystal", "DLC"], [38, 22, 2, 2, "crystal", "DLC"]
-        ]
+        fills: [[14, 18, 1, 1, "wheat", "W"], [16, 17, 1, 1, "wheat", "W"], [10, 20, 1, 1, "wheat", "W"], [10, 21, 1, 1, "wheat", "W"], [18, 16, 1, 1, "wheat", "W"], [17, 29, 1, 1, "wheat", "W"], [9, 21, 1, 1, "wheat", "W"], [18, 22, 1, 1, "wheat", "W"], [10, 22, 1, 1, "wheat", "W"], [17, 27, 1, 1, "wheat", "W"], [17, 28, 1, 1, "wheat", "W"], [17, 25, 1, 1, "wheat", "W"], [9, 28, 1, 1, "wheat", "W"], [10, 23, 1, 1, "wheat", "W"], [17, 26, 1, 1, "wheat", "W"], [18, 20, 1, 1, "wheat", "W"], [17, 24, 1, 1, "wheat", "W"], [12, 26, 1, 1, "wheat", "W"], [3, 18, 1, 1, "stone", "S"], [3, 23, 1, 1, "stone", "S"], [6, 27, 1, 1, "stone", "S"], [1, 28, 1, 1, "stone", "S"], [33, 26, 1, 1, "stone", "S"], [7, 22, 1, 1, "stone", "S"], [4, 26, 1, 1, "stone", "S"], [20, 30, 1, 1, "wood", "WD"], [20, 22, 1, 1, "wood", "WD"], [31, 29, 1, 1, "wood", "WD"], [31, 26, 1, 1, "wood", "WD"], [20, 26, 1, 1, "wood", "WD"], [36, 20, 1, 1, "wood", "WD"], [25, 19, 1, 1, "wood", "WD"], [26, 25, 1, 1, "wood", "WD"], [22, 26, 1, 1, "wood", "WD"], [21, 25, 1, 1, "wood", "WD"], [23, 19, 1, 1, "wood", "WD"], [39, 16, 1, 1, "wood", "WD"], [24, 25, 1, 1, "wood", "WD"], [31, 30, 1, 1, "wood", "WD"], [26, 27, 1, 1, "wood", "WD"], [25, 30, 1, 1, "wood", "WD"], [26, 30, 1, 1, "wood", "WD"], [21, 26, 1, 1, "wood", "WD"], [23, 26, 1, 1, "wood", "WD"], [24, 19, 1, 1, "wood", "WD"], [22, 25, 1, 1, "wood", "WD"], [22, 30, 1, 1, "wood", "WD"], [23, 25, 1, 1, "wood", "WD"], [20, 25, 1, 1, "wood", "WD"], [4, 15, 1, 1, "stone", "S"], [2, 15, 1, 1, "stone", "S"], [1, 22, 1, 1, "stone", "S"], [2, 30, 1, 1, "stone", "S"], [4, 28, 1, 1, "stone", "S"], [4, 18, 1, 1, "stone", "S"], [5, 22, 1, 1, "stone", "S"], [8, 23, 1, 1, "stone", "S"], [4, 16, 1, 1, "stone", "S"], [5, 15, 1, 1, "stone", "S"], [8, 18, 1, 1, "stone", "S"], [4, 29, 1, 1, "stone", "S"], [1, 18, 1, 1, "stone", "S"], [3, 15, 1, 1, "stone", "S"], [8, 28, 1, 1, "stone", "S"], [7, 27, 1, 1, "stone", "S"], [6, 15, 1, 1, "stone", "S"], [6, 30, 1, 1, "stone", "S"], [3, 27, 1, 1, "stone", "S"], [8, 29, 1, 1, "stone", "S"], [6, 22, 1, 1, "stone", "S"], [5, 16, 1, 1, "stone", "S"], [3, 30, 1, 1, "stone", "S"], [1, 29, 1, 1, "stone", "S"], [39, 29, 1, 1, "wheat", "W"], [23, 14, 1, 1, "wheat", "W"], [24, 14, 1, 1, "wheat", "W"], [22, 14, 1, 1, "wheat", "W"], [16, 16, 1, 1, "wheat", "W"], [16, 19, 1, 1, "wheat", "W"], [9, 22, 1, 1, "wheat", "W"], [13, 30, 1, 1, "wheat", "W"], [18, 21, 1, 1, "wheat", "W"], [13, 27, 1, 1, "wheat", "W"], [14, 27, 1, 1, "wheat", "W"], [10, 19, 1, 1, "wheat", "W"], [10, 29, 1, 1, "wheat", "W"], [11, 30, 1, 1, "wheat", "W"], [16, 22, 1, 1, "wheat", "W"], [10, 25, 1, 1, "wheat", "W"], [14, 22, 1, 1, "wheat", "W"], [21, 14, 1, 1, "wheat", "W"], [38, 27, 1, 1, "wheat", "W"], [30, 14, 1, 1, "wheat", "W"], [38, 30, 1, 1, "wheat", "W"], [10, 26, 1, 1, "wheat", "W"], [11, 25, 1, 1, "wheat", "W"], [9, 29, 1, 1, "wheat", "W"], [12, 24, 1, 1, "wheat", "W"], [13, 19, 1, 1, "wheat", "W"], [13, 28, 1, 1, "wheat", "W"], [26, 26, 1, 1, "wood", "WD"], [20, 27, 1, 1, "wood", "WD"], [21, 28, 1, 1, "wood", "WD"], [20, 23, 1, 1, "wood", "WD"], [21, 27, 1, 1, "wood", "WD"], [23, 30, 1, 1, "wood", "WD"], [39, 17, 1, 1, "wood", "WD"], [24, 30, 1, 1, "wood", "WD"], [22, 29, 1, 1, "wood", "WD"], [22, 28, 1, 1, "wood", "WD"], [21, 29, 1, 1, "wood", "WD"], [21, 30, 1, 1, "wood", "WD"], [20, 28, 1, 1, "wood", "WD"], [24, 29, 1, 1, "wood", "WD"], [23, 24, 1, 1, "wood", "WD"], [24, 24, 1, 1, "wood", "WD"], [28, 26, 1, 1, "wood", "WD"], [28, 28, 1, 1, "wood", "WD"], [28, 27, 1, 1, "wood", "WD"], [20, 29, 1, 1, "wood", "WD"], [37, 20, 1, 1, "wood", "WD"], [26, 28, 1, 1, "wood", "WD"], [25, 28, 1, 1, "wood", "WD"], [25, 29, 1, 1, "wood", "WD"], [26, 29, 1, 1, "wood", "WD"], [28, 29, 1, 1, "wood", "WD"], [21, 24, 1, 1, "wood", "WD"], [24, 28, 1, 1, "wood", "WD"], [28, 30, 1, 1, "wood", "WD"], [31, 14, 1, 1, "wheat", "W"], [16, 18, 1, 1, "wheat", "W"], [28, 14, 1, 1, "wheat", "W"], [40, 30, 1, 1, "wheat", "W"], [14, 26, 1, 1, "wheat", "W"], [16, 21, 1, 1, "wheat", "W"], [26, 14, 1, 1, "wheat", "W"], [25, 14, 1, 1, "wheat", "W"], [1, 25, 1, 1, "stone", "S"], [34, 25, 1, 1, "stone", "S"], [5, 17, 1, 1, "stone", "S"], [5, 18, 1, 1, "stone", "S"], [1, 16, 1, 1, "stone", "S"], [1, 17, 1, 1, "stone", "S"], [7, 30, 1, 1, "stone", "S"], [5, 28, 1, 1, "stone", "S"], [4, 17, 1, 1, "stone", "S"], [1, 27, 1, 1, "stone", "S"], [33, 30, 1, 1, "stone", "S"], [8, 24, 1, 1, "stone", "S"], [12, 29, 1, 1, "wheat", "W"], [11, 29, 1, 1, "wheat", "W"], [9, 27, 1, 1, "wheat", "W"], [17, 23, 1, 1, "wheat", "W"], [14, 30, 1, 1, "wheat", "W"], [13, 18, 1, 1, "wheat", "W"], [14, 20, 1, 1, "wheat", "W"], [12, 19, 1, 1, "wheat", "W"], [9, 25, 1, 1, "wheat", "W"], [9, 26, 1, 1, "wheat", "W"], [13, 20, 1, 1, "wheat", "W"], [14, 23, 1, 1, "wheat", "W"], [14, 24, 1, 1, "wheat", "W"], [14, 15, 1, 1, "wheat", "W"], [14, 16, 1, 1, "wheat", "W"], [18, 17, 1, 1, "wheat", "W"], [9, 30, 1, 1, "wheat", "W"], [13, 24, 1, 1, "wheat", "W"], [13, 23, 1, 1, "wheat", "W"], [13, 29, 1, 1, "wheat", "W"], [14, 19, 1, 1, "wheat", "W"], [14, 21, 1, 1, "wheat", "W"], [11, 19, 1, 1, "wheat", "W"], [13, 21, 1, 1, "wheat", "W"], [12, 25, 1, 1, "wheat", "W"], [9, 19, 1, 1, "wheat", "W"], [12, 22, 1, 1, "wheat", "W"], [11, 22, 1, 1, "wheat", "W"], [10, 30, 1, 1, "wheat", "W"], [38, 28, 1, 1, "wheat", "W"], [14, 29, 1, 1, "wheat", "W"], [10, 28, 1, 1, "wheat", "W"], [16, 15, 1, 1, "wheat", "W"], [29, 14, 1, 1, "wheat", "W"], [13, 22, 1, 1, "wheat", "W"], [11, 23, 1, 1, "wheat", "W"], [13, 25, 1, 1, "wheat", "W"], [14, 28, 1, 1, "wheat", "W"], [12, 23, 1, 1, "wheat", "W"], [16, 20, 1, 1, "wheat", "W"], [39, 28, 1, 1, "wheat", "W"], [13, 26, 1, 1, "wheat", "W"], [10, 27, 1, 1, "wheat", "W"], [11, 27, 1, 1, "wheat", "W"], [17, 16, 1, 1, "wheat", "W"], [9, 20, 1, 1, "wheat", "W"], [9, 23, 1, 1, "wheat", "W"], [38, 29, 1, 1, "wheat", "W"], [12, 30, 1, 1, "wheat", "W"], [11, 26, 1, 1, "wheat", "W"], [39, 18, 1, 1, "wood", "WD"], [39, 19, 1, 1, "wood", "WD"], [25, 25, 1, 1, "wood", "WD"], [36, 19, 1, 1, "wood", "WD"], [35, 16, 1, 1, "wood", "WD"], [40, 18, 1, 1, "wood", "WD"], [38, 16, 1, 1, "wood", "WD"], [35, 15, 1, 1, "wood", "WD"], [20, 24, 1, 1, "wood", "WD"], [27, 25, 1, 1, "wood", "WD"], [27, 26, 1, 1, "wood", "WD"], [28, 25, 1, 1, "wood", "WD"], [31, 25, 1, 1, "wood", "WD"], [29, 25, 1, 1, "wood", "WD"], [29, 26, 1, 1, "wood", "WD"], [25, 26, 1, 1, "wood", "WD"], [25, 27, 1, 1, "wood", "WD"], [31, 27, 1, 1, "wood", "WD"], [31, 28, 1, 1, "wood", "WD"], [29, 30, 1, 1, "wood", "WD"], [29, 29, 1, 1, "wood", "WD"], [27, 14, 1, 1, "wheat", "W"], [6, 14, 1, 1, "wheat", "W"], [5, 14, 1, 1, "wheat", "W"], [13, 15, 1, 1, "wheat", "W"], [4, 14, 1, 1, "wheat", "W"], [1, 14, 1, 1, "wheat", "W"], [13, 16, 1, 1, "wheat", "W"], [30, 25, 1, 1, "wood", "WD"], [24, 26, 1, 1, "wood", "WD"], [23, 29, 1, 1, "wood", "WD"], [32, 26, 1, 1, "wood", "WD"], [30, 29, 1, 1, "wood", "WD"], [30, 30, 1, 1, "wood", "WD"], [27, 29, 1, 1, "wood", "WD"], [27, 28, 1, 1, "wood", "WD"], [27, 27, 1, 1, "wood", "WD"], [27, 30, 1, 1, "wood", "WD"], [22, 24, 1, 1, "wood", "WD"], [7, 14, 1, 1, "wood", "WD"], [37, 15, 1, 1, "wood", "WD"], [38, 20, 1, 1, "wood", "WD"], [25, 24, 1, 1, "wood", "WD"], [39, 20, 1, 1, "wood", "WD"], [36, 17, 1, 1, "wood", "WD"], [40, 20, 1, 1, "wood", "WD"], [38, 19, 1, 1, "wood", "WD"], [35, 20, 1, 1, "wood", "WD"], [37, 19, 1, 1, "wood", "WD"], [35, 19, 1, 1, "wood", "WD"], [20, 21, 1, 1, "wood", "WD"], [35, 18, 1, 1, "wood", "WD"], [36, 15, 1, 1, "wood", "WD"], [40, 17, 1, 1, "wood", "WD"], [36, 18, 1, 1, "wood", "WD"], [37, 16, 1, 1, "wood", "WD"], [40, 16, 1, 1, "wood", "WD"], [40, 19, 1, 1, "wood", "WD"], [32, 25, 1, 1, "wood", "WD"], [30, 26, 1, 1, "wood", "WD"], [32, 27, 1, 1, "wood", "WD"], [32, 28, 1, 1, "wood", "WD"], [32, 29, 1, 1, "wood", "WD"], [32, 30, 1, 1, "wood", "WD"], [35, 17, 1, 1, "wood", "WD"], [36, 16, 1, 1, "wood", "WD"], [14, 25, 1, 1, "wheat", "W"], [32, 14, 1, 1, "wheat", "W"], [38, 26, 1, 1, "wheat", "W"], [39, 26, 1, 1, "wheat", "W"], [39, 27, 1, 1, "wheat", "W"], [32, 23, 1, 1, "wheat", "W"], [18, 19, 1, 1, "wheat", "W"], [39, 30, 1, 1, "wheat", "W"], [5, 23, 1, 1, "stone", "S"], [5, 24, 1, 1, "stone", "S"], [2, 22, 1, 1, "stone", "S"], [4, 21, 1, 1, "stone", "S"], [4, 19, 1, 1, "stone", "S"], [8, 22, 1, 1, "stone", "S"], [2, 27, 1, 1, "stone", "S"], [7, 26, 1, 1, "stone", "S"], [4, 20, 1, 1, "stone", "S"], [8, 26, 1, 1, "stone", "S"], [1, 20, 1, 1, "stone", "S"], [5, 20, 1, 1, "stone", "S"], [33, 27, 1, 1, "stone", "S"], [5, 21, 1, 1, "stone", "S"], [8, 27, 1, 1, "stone", "S"], [8, 25, 1, 1, "stone", "S"], [1, 21, 1, 1, "stone", "S"], [37, 26, 1, 1, "stone", "S"], [35, 26, 1, 1, "stone", "S"], [34, 26, 1, 1, "stone", "S"], [4, 22, 1, 1, "stone", "S"], [37, 25, 1, 1, "stone", "S"], [33, 28, 1, 1, "stone", "S"], [33, 29, 1, 1, "stone", "S"], [34, 30, 1, 1, "stone", "S"], [37, 30, 1, 1, "stone", "S"], [35, 30, 1, 1, "stone", "S"], [36, 29, 1, 1, "stone", "S"], [36, 27, 1, 1, "stone", "S"], [36, 28, 1, 1, "stone", "S"], [36, 26, 1, 1, "stone", "S"], [34, 29, 1, 1, "stone", "S"], [34, 28, 1, 1, "stone", "S"], [34, 27, 1, 1, "stone", "S"], [37, 27, 1, 1, "stone", "S"], [37, 28, 1, 1, "stone", "S"], [37, 29, 1, 1, "stone", "S"], [36, 30, 1, 1, "stone", "S"], [6, 26, 1, 1, "stone", "S"], [2, 19, 1, 1, "stone", "S"], [3, 19, 1, 1, "stone", "S"], [6, 23, 1, 1, "stone", "S"], [5, 25, 1, 1, "stone", "S"], [1, 26, 1, 1, "stone", "S"], [1, 24, 1, 1, "stone", "S"], [5, 19, 1, 1, "stone", "S"], [6, 19, 1, 1, "stone", "S"], [8, 21, 1, 1, "stone", "S"], [1, 23, 1, 1, "stone", "S"], [8, 30, 1, 1, "stone", "S"], [5, 30, 1, 1, "stone", "S"], [7, 15, 1, 1, "stone", "S"], [1, 15, 1, 1, "stone", "S"], [8, 19, 1, 1, "stone", "S"], [5, 26, 1, 1, "stone", "S"], [4, 25, 1, 1, "stone", "S"], [4, 24, 1, 1, "stone", "S"], [4, 23, 1, 1, "stone", "S"], [8, 16, 1, 1, "stone", "S"], [7, 23, 1, 1, "stone", "S"], [8, 15, 1, 1, "stone", "S"], [7, 19, 1, 1, "stone", "S"], [2, 23, 1, 1, "stone", "S"], [2, 26, 1, 1, "stone", "S"], [8, 17, 1, 1, "stone", "S"], [5, 29, 1, 1, "stone", "S"], [5, 27, 1, 1, "stone", "S"], [1, 19, 1, 1, "stone", "S"], [8, 20, 1, 1, "stone", "S"], [2, 18, 1, 1, "stone", "S"], [1, 30, 1, 1, "stone", "S"], [3, 26, 1, 1, "stone", "S"], [4, 30, 1, 1, "stone", "S"], [4, 27, 1, 1, "stone", "S"], [3, 22, 1, 1, "stone", "S"], [35, 25, 1, 1, "stone", "S"], [36, 25, 1, 1, "stone", "S"], [33, 25, 1, 1, "stone", "S"], [29, 15, 1, 1, "stone", "S"], [9, 15, 1, 1, "stone", "S"], [22, 19, 1, 1, "wood", "WD"], [21, 19, 1, 1, "wood", "WD"], [20, 19, 1, 1, "wood", "WD"], [20, 20, 1, 1, "wood", "WD"], [38, 15, 1, 1, "wood", "WD"], [39, 15, 1, 1, "wood", "WD"], [40, 15, 1, 1, "wood", "WD"], [25, 20, 1, 1, "wood", "WD"], [25, 21, 1, 1, "wood", "WD"], [25, 22, 1, 1, "wood", "WD"], [25, 23, 1, 1, "wood", "WD"], [24, 23, 1, 1, "wood", "WD"], [24, 22, 1, 1, "wood", "WD"], [24, 21, 1, 1, "wood", "WD"], [24, 20, 1, 1, "wood", "WD"], [23, 20, 1, 1, "wood", "WD"], [22, 20, 1, 1, "wood", "WD"], [21, 20, 1, 1, "wood", "WD"], [21, 22, 1, 1, "wood", "WD"], [21, 21, 1, 1, "wood", "WD"], [23, 23, 1, 1, "wood", "WD"], [22, 23, 1, 1, "wood", "WD"], [21, 23, 1, 1, "wood", "WD"], [12, 15, 1, 1, "stone", "S"], [11, 15, 1, 1, "stone", "S"], [10, 15, 1, 1, "stone", "S"], [38, 22, 1, 1, "stone", "S"], [40, 22, 1, 1, "stone", "S"], [39, 22, 1, 1, "stone", "S"], [7, 18, 1, 1, "stone", "S"], [6, 18, 1, 1, "stone", "S"], [37, 22, 1, 1, "stone", "S"], [37, 24, 1, 1, "stone", "S"], [37, 23, 1, 1, "stone", "S"], [12, 16, 1, 1, "stone", "S"], [11, 18, 1, 1, "stone", "S"], [38, 25, 1, 1, "stone", "S"], [40, 23, 1, 1, "stone", "S"], [9, 24, 1, 1, "stone", "S"], [10, 24, 1, 1, "stone", "S"], [11, 24, 1, 1, "stone", "S"], [40, 24, 1, 1, "stone", "S"], [40, 25, 1, 1, "stone", "S"], [39, 25, 1, 1, "stone", "S"], [30, 18, 1, 1, "stone", "S"], [12, 17, 1, 1, "stone", "S"], [12, 18, 1, 1, "stone", "S"], [26, 19, 1, 1, "wood", "WD"], [28, 19, 1, 1, "wood", "WD"], [27, 19, 1, 1, "wood", "WD"], [30, 19, 1, 1, "wood", "WD"], [29, 19, 1, 1, "wood", "WD"], [31, 19, 1, 1, "wood", "WD"], [31, 20, 1, 1, "wood", "WD"], [31, 21, 1, 1, "wood", "WD"], [31, 22, 1, 1, "wood", "WD"], [31, 23, 1, 1, "wood", "WD"], [31, 24, 1, 1, "wood", "WD"], [29, 24, 1, 1, "wood", "WD"], [30, 24, 1, 1, "wood", "WD"], [30, 23, 1, 1, "wood", "WD"], [28, 23, 1, 1, "wood", "WD"], [26, 23, 1, 1, "wood", "WD"], [27, 24, 1, 1, "wood", "WD"], [26, 24, 1, 1, "wood", "WD"], [28, 24, 1, 1, "wood", "WD"], [27, 23, 1, 1, "wood", "WD"], [27, 22, 1, 1, "wood", "WD"], [26, 22, 1, 1, "wood", "WD"], [26, 21, 1, 1, "wood", "WD"], [26, 20, 1, 1, "wood", "WD"], [27, 21, 1, 1, "wood", "WD"], [27, 20, 1, 1, "wood", "WD"], [28, 20, 1, 1, "wood", "WD"], [30, 20, 1, 1, "wood", "WD"], [29, 20, 1, 1, "wood", "WD"], [30, 21, 1, 1, "wood", "WD"], [30, 22, 1, 1, "wood", "WD"], [29, 23, 1, 1, "wood", "WD"], [33, 14, 1, 1, "wheat", "W"], [32, 22, 1, 1, "wheat", "W"], [32, 21, 1, 1, "wheat", "W"], [32, 20, 1, 1, "wheat", "W"], [32, 19, 1, 1, "wheat", "W"], [32, 24, 1, 1, "wheat", "W"], [18, 18, 1, 1, "wheat", "W"], [40, 29, 1, 1, "wheat", "W"], [40, 27, 1, 1, "wheat", "W"], [40, 26, 1, 1, "wheat", "W"], [15, 15, 1, 1, "wheat", "W"], [40, 28, 1, 1, "wheat", "W"], [15, 16, 1, 1, "wheat", "W"], [14, 17, 1, 1, "wheat", "W"], [13, 17, 1, 1, "wheat", "W"], [30, 15, 1, 1, "stone", "S"], [30, 16, 1, 1, "stone", "S"], [30, 17, 1, 1, "stone", "S"], [36, 24, 1, 1, "stone", "S"], [36, 23, 1, 1, "stone", "S"], [36, 22, 1, 1, "stone", "S"], [35, 22, 1, 1, "stone", "S"], [34, 22, 1, 1, "stone", "S"], [33, 22, 1, 1, "stone", "S"], [33, 23, 1, 1, "stone", "S"], [33, 24, 1, 1, "stone", "S"], [29, 18, 1, 1, "stone", "S"], [28, 18, 1, 1, "stone", "S"], [27, 18, 1, 1, "stone", "S"], [27, 16, 1, 1, "stone", "S"], [27, 15, 1, 1, "stone", "S"], [28, 15, 1, 1, "stone", "S"], [27, 17, 1, 1, "stone", "S"], [31, 15, 1, 1, "stone", "S"], [32, 15, 1, 1, "stone", "S"], [33, 15, 1, 1, "stone", "S"], [34, 15, 1, 1, "stone", "S"], [34, 16, 1, 1, "stone", "S"], [34, 17, 1, 1, "stone", "S"], [34, 18, 1, 1, "stone", "S"], [33, 18, 1, 1, "stone", "S"], [32, 18, 1, 1, "stone", "S"], [31, 18, 1, 1, "stone", "S"], [31, 17, 1, 1, "stone", "S"], [31, 16, 1, 1, "stone", "S"], [26, 15, 1, 1, "stone", "S"], [25, 15, 1, 1, "stone", "S"], [24, 15, 1, 1, "stone", "S"], [23, 15, 1, 1, "stone", "S"], [23, 16, 1, 1, "stone", "S"], [23, 17, 1, 1, "stone", "S"], [23, 18, 1, 1, "stone", "S"], [24, 18, 1, 1, "stone", "S"], [25, 18, 1, 1, "stone", "S"], [26, 18, 1, 1, "stone", "S"], [26, 17, 1, 1, "stone", "S"], [26, 16, 1, 1, "stone", "S"], [22, 15, 1, 1, "stone", "S"], [21, 15, 1, 1, "stone", "S"], [20, 15, 1, 1, "stone", "S"], [19, 15, 1, 1, "stone", "S"], [19, 16, 1, 1, "stone", "S"], [19, 17, 1, 1, "stone", "S"], [19, 18, 1, 1, "stone", "S"], [20, 18, 1, 1, "stone", "S"], [21, 18, 1, 1, "stone", "S"], [22, 18, 1, 1, "stone", "S"], [22, 16, 1, 1, "stone", "S"], [22, 17, 1, 1, "stone", "S"], [40, 21, 1, 1, "wood", "WD"], [39, 21, 1, 1, "wood", "WD"], [38, 21, 1, 1, "wood", "WD"], [37, 21, 1, 1, "wood", "WD"], [35, 21, 1, 1, "wood", "WD"], [36, 21, 1, 1, "wood", "WD"], [33, 21, 1, 1, "wood", "WD"], [34, 21, 1, 1, "wood", "WD"], [34, 20, 1, 1, "wood", "WD"], [33, 20, 1, 1, "wood", "WD"], [33, 19, 1, 1, "wood", "WD"], [34, 19, 1, 1, "wood", "WD"], [19, 19, 1, 1, "wood", "WD"], [19, 20, 1, 1, "wood", "WD"], [19, 21, 1, 1, "wood", "WD"], [19, 22, 1, 1, "wood", "WD"], [15, 22, 1, 1, "wheat", "W"], [15, 21, 1, 1, "wheat", "W"], [15, 20, 1, 1, "wheat", "W"], [15, 19, 1, 1, "wheat", "W"], [15, 18, 1, 1, "wheat", "W"], [15, 17, 1, 1, "wheat", "W"], [17, 17, 1, 1, "wheat", "W"], [17, 18, 1, 1, "wheat", "W"], [17, 19, 1, 1, "wheat", "W"], [17, 20, 1, 1, "wheat", "W"], [17, 21, 1, 1, "wheat", "W"], [17, 22, 1, 1, "wheat", "W"], [8, 14, 1, 1, "wheat", "W"], [11, 14, 1, 1, "wheat", "W"], [10, 14, 1, 1, "wheat", "W"], [2, 14, 1, 1, "wheat", "W"], [12, 14, 1, 1, "wheat", "W"], [3, 14, 1, 1, "wheat", "W"], [10, 18, 1, 1, "stone", "S"], [9, 18, 1, 1, "stone", "S"], [9, 17, 1, 1, "stone", "S"], [9, 16, 1, 1, "stone", "S"], [16, 14, 1, 1, "wheat", "W"], [15, 14, 1, 1, "wheat", "W"], [13, 14, 1, 1, "wheat", "W"], [14, 14, 1, 1, "wheat", "W"], [9, 14, 1, 1, "wheat", "W"], [23, 13, 1, 1, "wheat", "W"], [34, 14, 1, 1, "wheat", "W"], [34, 13, 1, 1, "wheat", "W"]],
+        blocks: [[4, 3, 2, 2, "house", "Sherif", "SheriffOffice (Lv.2, rot=3, 2x2)", [[0, 1], [1, 1], [0, 0]]], [28, 4, 2, 2, "util", "Gunsmi", "Gunsmith (Lv.4, rot=0, 2x2)"], [39, 10, 2, 2, "util", "Clinic", "Clinic (Lv.4, rot=0, 2x2)"], [15, 12, 2, 2, "house", "Haunte", "HauntedHouse (Lv.2, rot=2, 2x2)", [[0, 1], [1, 1], [0, 0]]], [35, 8, 2, 2, "util", "Barrac", "Barracks (Lv.4, rot=0, 2x2)"], [39, 5, 2, 2, "util", "Shoema", "Shoemaker (Lv.4, rot=0, 2x2)"], [37, 11, 2, 2, "util", "School", "Schoolhouse (Lv.4, rot=0, 2x2)"], [39, 3, 2, 2, "util", "Consul", "Consulate (Lv.4, rot=0, 2x2)"], [26, 11, 1, 1, "util", "Gra", "GraveyardIdol (Lv.0, rot=0, 1x1)"], [22, 27, 3, 2, "house", "CozyHo", "CozyHome (Lv.2, rot=0, 3x2)", [[1, 1], [0, 0], [1, 0], [2, 0]]], [24, 7, 1, 3, "vet", "Vet", "VeteranHut (Lv.2, rot=0, 1x3)"], [24, 3, 1, 1, "util", "Bat", "BattlefieldIdol (Lv.0, rot=0, 1x1)"], [13, 11, 2, 3, "house", "Villa", "Villa (Lv.2, rot=3, 2x3)", [[0, 2], [1, 2], [1, 1], [0, 0], [1, 0]]], [11, 27, 2, 2, "house", "Single", "SingleFamilyHome (Lv.2, rot=0, 2x2)", [[0, 1], [1, 1], [1, 0]]], [37, 6, 2, 3, "util", "Alchem", "Alchemist (Lv.4, rot=1, 2x3)", [[1, 2], [0, 1], [1, 1], [1, 0]]], [17, 4, 1, 1, "util", "Des", "DesertIdol (Lv.0, rot=0, 1x1)"], [35, 10, 2, 3, "house", "Mausol", "Mausoleum (Lv.2, rot=2, 2x3)"], [22, 3, 2, 3, "util", "Exorci", "Exorcist (Lv.4, rot=3, 2x3)"], [37, 17, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [10, 12, 3, 2, "util", "Wheelw", "Wheelwright (Lv.4, rot=2, 3x2)"], [27, 9, 2, 2, "house", "RockyH", "RockyHill (Lv.2, rot=0, 2x2)"], [35, 1, 4, 2, "util", "Diplom", "DiplomacyHall (Lv.4, rot=0, 4x2)", [[1, 1], [2, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [3, 5, 2, 3, "util", "Milita", "MilitaryAcademy (Lv.4, rot=1, 2x3)", [[0, 2], [1, 2], [1, 1], [0, 0], [1, 0]]], [6, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [5, 6, 2, 2, "util", "WatchT", "WatchTower (Lv.2, rot=0, 2x2)"], [11, 3, 3, 3, "util", "MatchM", "MatchMaker (Lv.2, rot=2, 3x3)", [[0, 2], [2, 2], [0, 1], [1, 1], [2, 1], [1, 0]]], [16, 11, 3, 3, "house", "BrickH", "BrickHouse (Lv.2, rot=0, 3x3)", [[1, 2], [0, 1], [1, 1], [2, 1], [1, 0]]], [25, 13, 1, 1, "util", "Shr", "ShroomIdol (Lv.0, rot=0, 1x1)"], [11, 5, 2, 3, "util", "Jewele", "Jeweler (Lv.1, rot=2, 2x3)", [[0, 2], [1, 2], [0, 1], [1, 1], [1, 0]]], [9, 1, 4, 2, "util", "Univer", "University (Lv.4, rot=0, 4x2)", [[1, 1], [2, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [10, 8, 3, 3, "util", "Abbey", "Abbey (Lv.2, rot=0, 3x3)", [[0, 2], [1, 2], [1, 1], [2, 1], [1, 0], [2, 0]]], [21, 10, 3, 2, "util", "Market", "Market (Lv.2, rot=2, 3x2)", [[0, 1], [1, 1], [2, 1], [0, 0], [2, 0]]], [39, 7, 2, 3, "util", "Archer", "ArcheryRange (Lv.4, rot=2, 2x3)"], [5, 3, 3, 3, "util", "Masseu", "Masseuse (Lv.2, rot=1, 3x3)", [[0, 2], [1, 2], [1, 1], [2, 1], [0, 0], [1, 0]]], [9, 6, 2, 3, "util", "Magnet", "MagnetFactory (Lv.2, rot=3, 2x3)", [[0, 2], [1, 2], [1, 1], [0, 0], [1, 0]]], [7, 5, 3, 5, "house", "Mansio", "Mansion (Lv.2, rot=3, 3x5)", [[0, 4], [0, 3], [1, 3], [0, 2], [1, 2], [2, 2], [0, 1], [1, 1], [0, 0]]], [21, 8, 3, 3, "util", "Necrom", "Necromancer (Lv.2, rot=2, 3x3)", [[1, 2], [0, 1], [1, 1], [2, 1], [1, 0]]], [26, 12, 1, 1, "util", "Sav", "SavannaIdol (Lv.0, rot=0, 1x1)"], [35, 27, 1, 3, "house", "Hov", "Hovel (Lv.2, rot=3, 1x3)"], [34, 6, 3, 3, "house", "Lab", "Lab (Lv.2, rot=2, 3x3)", [[0, 2], [0, 1], [1, 1], [2, 1], [1, 0]]], [7, 2, 3, 2, "util", "Gamble", "GamblersDen (Lv.2, rot=0, 3x2)", [[0, 1], [1, 1], [0, 0], [1, 0], [2, 0]]], [17, 13, 4, 3, "house", "Monast", "Monastery (Lv.2, rot=3, 4x3)", [[1, 2], [0, 1], [1, 1], [2, 1], [3, 1], [1, 0]]], [25, 3, 1, 1, "util", "Hel", "HellIdol (Lv.0, rot=0, 1x1)"], [32, 6, 2, 3, "cap", "Captai", "CaptainQuarters (Lv.2, rot=2, 2x3)", [[0, 2], [1, 2], [0, 1], [1, 1], [0, 0]]], [13, 7, 3, 3, "util", "Antiqu", "AntiqueShop (Lv.2, rot=0, 3x3)"], [30, 11, 2, 3, "util", "Candle", "CandleMaker (Lv.1, rot=1, 2x3)", [[0, 2], [1, 2], [0, 1], [1, 1], [1, 0]]], [8, 3, 4, 3, "util", "Gemsmi", "Gemsmith (Lv.2, rot=1, 4x3)", [[0, 2], [1, 2], [2, 2], [0, 1], [1, 1], [2, 1], [1, 0], [2, 0], [3, 0]]], [32, 3, 3, 3, "house", "Hidden", "HiddenTemple (Lv.2, rot=0, 3x3)", [[0, 2], [2, 2], [0, 1], [1, 1], [2, 1], [0, 0], [1, 0], [2, 0]]], [17, 15, 1, 1, "util", "Wis", "WishingWell (Lv.2, rot=2, 1x1)"], [23, 11, 3, 3, "house", "Unstab", "UnstableTower (Lv.2, rot=3, 3x3)", [[1, 2], [0, 1], [1, 1], [2, 1], [1, 0]]], [38, 1, 2, 2, "house", "Campgr", "Campground (Lv.2, rot=1, 2x2)", [[0, 1], [1, 1], [1, 0]]], [24, 2, 1, 1, "util", "Hea", "HeavenIdol (Lv.0, rot=0, 1x1)"], [1, 1, 4, 3, "util", "Medita", "MeditationTent (Lv.0, rot=0, 4x3)", [[1, 2], [2, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [1, 8, 4, 3, "util", "BagMak", "BagMaker (Lv.0, rot=2, 4x3)", [[0, 2], [1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [3, 1], [0, 0], [1, 0]]], [30, 2, 2, 4, "house", "Falcon", "FalconryHut (Lv.2, rot=3, 2x4)", [[0, 3], [1, 3], [0, 2], [1, 2], [0, 1], [0, 0]]], [19, 11, 4, 3, "util", "Carpen", "Carpenter (Lv.0, rot=2, 4x3)", [[0, 2], [1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0]]], [29, 6, 3, 4, "house", "StoneD", "StoneDomain (Lv.2, rot=3, 3x4)", [[0, 3], [1, 3], [2, 3], [1, 2], [1, 1], [0, 0], [1, 0], [2, 0]]], [1, 3, 3, 5, "util", "Advent", "AdventurersGuild (Lv.0, rot=3, 3x5)", [[0, 4], [0, 3], [1, 3], [2, 3], [0, 2], [1, 2], [0, 1], [1, 1], [2, 1], [0, 0]]], [13, 12, 1, 1, "util", "Moo", "MoonIdol (Lv.0, rot=0, 1x1)"], [37, 8, 2, 3, "house", "PartyH", "PartyHouse (Lv.2, rot=2, 2x3)", [[0, 2], [1, 2], [0, 1], [1, 1], [0, 0]]], [13, 1, 4, 3, "util", "RelicC", "RelicCollector (Lv.0, rot=0, 4x3)", [[0, 2], [3, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [27, 1, 3, 3, "house", "LogCab", "LogCabin (Lv.2, rot=0, 3x3)"], [37, 12, 4, 3, "util", "SpeedS", "SpeedStatue (Lv.9, rot=2, 4x3)", [[0, 2], [1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [2, 1], [3, 1], [2, 0], [3, 0]]], [31, 1, 5, 3, "util", "Intell", "IntelligenceStatue (Lv.20, rot=0, 5x3)", [[0, 2], [4, 2], [0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [1, 0], [2, 0], [3, 0]]], [25, 4, 4, 3, "util", "Dexter", "DexterityStatue (Lv.24, rot=1, 4x3)", [[1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [2, 1], [0, 0], [1, 0], [2, 0]]], [35, 4, 4, 3, "util", "Streng", "StrengthStatue (Lv.24, rot=0, 4x3)", [[1, 2], [2, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [26, 7, 4, 4, "util", "Endura", "EnduranceStatue (Lv.10, rot=0, 4x4)", [[0, 3], [0, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [20, 6, 5, 3, "util", "Evolut", "EvolutionChamber (Lv.0, rot=0, 5x3)", [[1, 2], [3, 2], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]], [35, 13, 2, 2, "util", "IdleLa", "IdleLauncher (Lv.2, rot=0, 2x2)"], [11, 20, 2, 2, "farm", "IdleFa", "IdleFarm (Lv.2, rot=0, 2x2)"], [1, 11, 4, 3, "util", "IdleMa", "IdleManagement (Lv.2, rot=2, 4x3)", [[0, 2], [1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [2, 1], [3, 1], [2, 0], [3, 0]]], [8, 12, 2, 2, "util", "GuildH", "GuildHall (Lv.0, rot=0, 2x2)"], [13, 10, 4, 2, "util", "Cobble", "Cobbler (Lv.2, rot=3, 4x2)", [[3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [6, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [24, 4, 1, 1, "util", "Sew", "SewersIdol (Lv.0, rot=2, 1x1)"], [16, 6, 3, 5, "iron", "Floati", "FloatingFortress (Lv.2, rot=3, 3x5)", [[1, 4], [0, 3], [1, 3], [0, 2], [1, 2], [2, 2], [1, 1], [1, 0]]], [14, 3, 1, 1, "util", "All", "AlleysIdol (Lv.0, rot=0, 1x1)"], [25, 1, 2, 2, "house", "Unwall", "UnwalledGarden (Lv.2, rot=0, 2x2)"], [17, 1, 4, 3, "crystal", "Furnac", "Furnace (Lv.1, rot=3, 4x3)", [[0, 2], [1, 2], [2, 2], [0, 1], [1, 1], [2, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [32, 12, 3, 2, "house", "Chisel", "ChiseledDwelling (Lv.2, rot=0, 3x2)", [[0, 1], [1, 1], [0, 0], [1, 0], [2, 0]]], [5, 10, 3, 4, "iron", "Floati", "FloatingFortress2 (Lv.2, rot=1, 3x4)", [[0, 3], [1, 3], [2, 3], [0, 2], [1, 2], [2, 2], [0, 1], [2, 1], [0, 0]]], [24, 9, 2, 2, "house", "Copper", "CopperCottage (Lv.2, rot=2, 2x2)", [[0, 1], [1, 1], [1, 0]]], [2, 20, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [29, 10, 2, 2, "house", "GuardH", "GuardHouse (Lv.2, rot=0, 2x2)", [[1, 1], [0, 0], [1, 0]]], [24, 5, 1, 1, "util", "Cas", "CastleIdol (Lv.0, rot=0, 1x1)"], [18, 4, 4, 3, "crystal", "Fissio", "FissionChamber (Lv.1, rot=0, 4x3)", [[0, 2], [1, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [36, 3, 3, 1, "house", "Dishev", "DisheveledStudio (Lv.2, rot=0, 3x1)"], [18, 7, 3, 4, "iron", "Floati", "FloatingFortress3 (Lv.2, rot=3, 3x4)", [[1, 3], [0, 2], [1, 2], [2, 2], [1, 1], [1, 0]]], [8, 9, 2, 3, "house", "Staffs", "StaffsQuarters (Lv.2, rot=1, 2x3)"], [20, 2, 2, 2, "house", "GlassH", "GlassHouse (Lv.2, rot=0, 2x2)"], [26, 13, 1, 1, "util", "Spi", "SpireIdol (Lv.0, rot=0, 1x1)"], [3, 8, 4, 2, "iron", "Floati", "FloatingFortress4 (Lv.2, rot=1, 4x2)", [[0, 1], [2, 1], [0, 0], [1, 0], [2, 0], [3, 0]]], [25, 6, 1, 3, "house", "Sou", "SoupKitchen (Lv.2, rot=1, 1x3)"], [2, 28, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [2, 24, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [29, 27, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [22, 21, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [2, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [6, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [28, 21, 2, 2, "lumber", "IdleLu", "IdleLumberyard (Lv.2, rot=0, 2x2)"], [31, 9, 4, 3, "util", "Leader", "LeadershipStatue (Lv.4, rot=1, 4x3)", [[1, 2], [2, 2], [3, 2], [0, 1], [1, 1], [2, 1], [3, 1], [1, 0], [2, 0], [3, 0]]], [34, 23, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [38, 23, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [28, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [32, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [24, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [20, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"], [10, 16, 2, 2, "smine", "IdleSt", "IdleStoneMine (Lv.2, rot=0, 2x2)"]]
       }
     };
 
@@ -315,7 +319,102 @@
 
       const occupied = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
 
-      mode.blocks.forEach(([cx, cy, w, h, cls, label]) => {
+      const TIP_NAMES = {
+        empty: "Ô trống (Empty)",
+        util: "Khu đô thị / Công trình phụ trợ",
+        vet: "Veteran's Hut (2×2) — Aura +EXP cho Houses",
+        house: "Khu Houses (Nhà nhân vật)",
+        cap: "Captain's Quarters (2×2) — Aura cho Stat Buildings",
+        stat: "Khu Stat Buildings",
+        iron: "Iron Fortress (2×2) — Aura cho Infinite Stat",
+        inf: "Khu Infinite Stat Buildings",
+        wheat: "Wheat / Lúa mì (1×1)",
+        farm: "Farm (2×2) — Thu Wheat bán kính 2 ô",
+        whouse: "Wheat House (2×2) — Thu Wheat bán kính 2 ô",
+        wood: "Forest / Gỗ (1×1)",
+        lumber: "Lumberyard (2×2) — Thu Gỗ bán kính 2 ô",
+        fhouse: "Wood House (2×2) — Thu Gỗ bán kính 2 ô",
+        stone: "Stone / Đá (1×1)",
+        smine: "Stone Mine (2×2) — Thu Đá bán kính 1 ô",
+        gold: "Gold Mine / Mỏ tối màu (2×2)",
+        crystal: "Công trình DLC Crystal (2×2)",
+        ctile: "Crystal Tile (1×1 — DLC Risen Ballbylon)"
+      };
+
+      const makeTip = (cls, label, cx, cy, w, h) => {
+        const base = TIP_NAMES[cls] || cls;
+        const name = label && !base.includes(label) ? `${base} [${label}]` : base;
+        const pos = w > 1 || h > 1
+          ? `Cột ${cx}–${cx + w - 1}, Hàng ${cy}–${cy + h - 1} (${w}×${h})`
+          : `Cột ${cx}, Hàng ${cy}`;
+        return { name, pos };
+      };
+
+      let buildingSeq = 0;
+      const buildingNames = new Set();
+
+      mode.blocks.forEach(([cx, cy, w, h, cls, label, fullName, shapeCells]) => {
+        const bId = `b-${++buildingSeq}`;
+        const rawName = (fullName || label || cls).split(" (")[0].trim();
+        if (rawName) buildingNames.add(rawName);
+        const searchKey = `${rawName} ${fullName || ""} ${label || ""} ${cls}`.toLowerCase();
+        const tip = makeTip(cls, fullName || label, cx, cy, w, h);
+        if (Array.isArray(shapeCells) && shapeCells.length > 0) {
+          const cellSet = new Set(shapeCells.map(([dx, dy]) => `${cx + dx},${cy + dy}`));
+          // Pick label cell closest to center of mass
+          const avgX = shapeCells.reduce((s, [dx]) => s + dx, 0) / shapeCells.length;
+          const avgY = shapeCells.reduce((s, [, dy]) => s + dy, 0) / shapeCells.length;
+          let labelIdx = 0;
+          let bestDist = Infinity;
+          shapeCells.forEach(([dx, dy], idx) => {
+            const d = (dx - avgX) ** 2 + (dy - avgY) ** 2;
+            if (d < bestDist) { bestDist = d; labelIdx = idx; }
+          });
+
+          shapeCells.forEach(([dx, dy], idx) => {
+            const c = cx + dx;
+            const r = cy + dy;
+            if (r >= 1 && r <= ROWS && c >= 1 && c <= COLS) {
+              occupied[r - 1][c - 1] = true;
+            }
+            const div = document.createElement("div");
+            div.className = `block ${cls}`;
+            div.style.gridColumn = `${c} / span 1`;
+            div.style.gridRow = `${r} / span 1`;
+            const hasTop = cellSet.has(`${c},${r - 1}`);
+            const hasRight = cellSet.has(`${c + 1},${r}`);
+            const hasBottom = cellSet.has(`${c},${r + 1}`);
+            const hasLeft = cellSet.has(`${c - 1},${r}`);
+            const edge = "1.5px solid rgba(255,255,255,0.65)";
+            div.style.borderTop = hasTop ? "none" : edge;
+            div.style.borderRight = hasRight ? "none" : edge;
+            div.style.borderBottom = hasBottom ? "none" : edge;
+            div.style.borderLeft = hasLeft ? "none" : edge;
+            if (hasRight) div.style.marginRight = "-1.5px";
+            if (hasBottom) div.style.marginBottom = "-1.5px";
+            div.style.position = "relative";
+            div.style.zIndex = idx === labelIdx ? "2" : "1";
+            div.style.borderRadius = [
+              (!hasTop && !hasLeft) ? "3px" : "0",
+              (!hasTop && !hasRight) ? "3px" : "0",
+              (!hasBottom && !hasRight) ? "3px" : "0",
+              (!hasBottom && !hasLeft) ? "3px" : "0",
+            ].join(" ");
+            if (idx === labelIdx) {
+              div.textContent = label;
+              div.style.overflow = "visible";
+            }
+            div.dataset.tipName = tip.name;
+            div.dataset.tipPos = tip.pos;
+            div.dataset.searchKey = searchKey;
+            div.dataset.buildingId = bId;
+            div.dataset.rawName = rawName;
+            div.title = `${tip.name} (${tip.pos})`;
+            mapEl.appendChild(div);
+          });
+          return;
+        }
+
         for (let r = cy - 1; r < cy - 1 + h; r++) {
           for (let c = cx - 1; c < cx - 1 + w; c++) {
             if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
@@ -328,6 +427,12 @@
         div.style.gridColumn = `${cx} / span ${w}`;
         div.style.gridRow = `${cy} / span ${h}`;
         div.textContent = label;
+        div.dataset.tipName = tip.name;
+        div.dataset.tipPos = tip.pos;
+        div.dataset.searchKey = searchKey;
+        div.dataset.buildingId = bId;
+        div.dataset.rawName = rawName;
+        div.title = `${tip.name} (${tip.pos})`;
         mapEl.appendChild(div);
       });
 
@@ -339,10 +444,88 @@
           div.style.gridColumn = `${c + 1} / span 1`;
           div.style.gridRow = `${r + 1} / span 1`;
           div.textContent = grid[r][c].text;
+          const tip = makeTip(grid[r][c].cls, grid[r][c].text, c + 1, r + 1, 1, 1);
+          div.dataset.tipName = tip.name;
+          div.dataset.tipPos = tip.pos;
+          div.dataset.searchKey = `${tip.name} ${grid[r][c].cls} ${grid[r][c].text}`.toLowerCase();
+          div.dataset.buildingId = `t-${r}-${c}`;
+          div.title = `${tip.name} (${tip.pos})`;
           mapEl.appendChild(div);
         }
       }
+
+      const listEl = document.getElementById("building-list");
+      listEl.innerHTML = Array.from(buildingNames)
+        .sort()
+        .map((n) => `<option value="${n}"></option>`)
+        .join("");
+
+      applySearch();
     }
+
+    function applySearch() {
+      const inputEl = document.getElementById("search-input");
+      const countEl = document.getElementById("search-count");
+      const clearBtn = document.getElementById("btn-clear-search");
+      const raw = inputEl.value.trim().toLowerCase();
+      const terms = raw ? raw.split(",").map((t) => t.trim()).filter(Boolean) : [];
+      const blocks = document.querySelectorAll("#map .block");
+
+      if (terms.length === 0) {
+        blocks.forEach((b) => b.classList.remove("hl-match", "hl-dim"));
+        countEl.textContent = "";
+        clearBtn.style.display = "none";
+        return;
+      }
+
+      const matchedIds = new Set();
+      blocks.forEach((b) => {
+        const key = b.dataset.searchKey || "";
+        const hit = terms.some((t) => key.includes(t));
+        b.classList.toggle("hl-match", hit);
+        b.classList.toggle("hl-dim", !hit);
+        if (hit && b.dataset.buildingId) {
+          matchedIds.add(b.dataset.buildingId);
+        }
+      });
+
+      countEl.textContent = `${matchedIds.size} kết quả`;
+      clearBtn.style.display = "inline-block";
+    }
+
+    function clearSearch() {
+      const inputEl = document.getElementById("search-input");
+      inputEl.value = "";
+      applySearch();
+      inputEl.focus();
+    }
+
+    const tooltipEl = document.getElementById("tooltip");
+    const mapContainer = document.getElementById("map");
+    mapContainer.addEventListener("mousemove", (e) => {
+      const cell = e.target.closest(".block");
+      if (!cell || !cell.dataset.tipName) {
+        tooltipEl.style.display = "none";
+        return;
+      }
+      tooltipEl.innerHTML = `<div><strong>${cell.dataset.tipName}</strong></div><div class="tip-sub">${cell.dataset.tipPos}</div>`;
+      tooltipEl.style.display = "block";
+      const x = Math.min(e.clientX + 14, window.innerWidth - 270);
+      const y = Math.min(e.clientY + 14, window.innerHeight - 60);
+      tooltipEl.style.left = `${x}px`;
+      tooltipEl.style.top = `${y}px`;
+    });
+    mapContainer.addEventListener("mouseleave", () => {
+      tooltipEl.style.display = "none";
+    });
+    mapContainer.addEventListener("click", (e) => {
+      const cell = e.target.closest(".block");
+      if (!cell || !cell.dataset.rawName) return;
+      const inputEl = document.getElementById("search-input");
+      const name = cell.dataset.rawName;
+      inputEl.value = inputEl.value.trim().toLowerCase() === name.toLowerCase() ? "" : name;
+      applySearch();
+    });
 
     renderMode("optimized");
   </script>

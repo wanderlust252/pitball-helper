@@ -26,7 +26,7 @@ Các hướng dẫn endgame (như *Drake Ravenwolf*, *NikoD45*, *Zarcos* trên S
 
 ### Điểm mạnh
 1. **Tách biệt Khu Đô thị (trên) & Khu Tài nguyên (dưới):** Đúng chuẩn bố cục Endgame, không để tài nguyên cản trở việc xếp vòng Aura.
-2. **Đầu tư mạnh vào Stone Mines:** 6 mỏ đá góc dưới-trái là nền tảng rất tốt vì Đá là tài nguyên thu tự nhiên chậm nhất.
+2. **Đầu tư mạnh vào Stone Mines:** 8 mỏ đá (2×4) bên trái là nền tảng rất tốt vì Đá là tài nguyên thu tự nhiên chậm nhất.
 3. **Dùng Wheat làm viền dẫn:** Bóng đi xuyên qua lúa mì mượt, không mất đà khi trượt vào khu rừng/mỏ.
 
 ### Điểm cần cải thiện
