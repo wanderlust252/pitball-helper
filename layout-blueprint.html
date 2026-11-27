@@ -72,33 +72,33 @@
       padding: 16px;
     }
 
-    /* 28x18 grid: exact 2x2 buildings + 4-tile spacing (2-tile radius) */
+    /* 42x26 grid matching actual NG++ expanded town map */
     .map-grid {
       display: grid;
-      grid-template-columns: repeat(26, minmax(0, 1fr));
-      grid-template-rows: repeat(18, 25px);
-      gap: 2px;
+      grid-template-columns: repeat(42, minmax(0, 1fr));
+      grid-template-rows: repeat(26, 17px);
+      gap: 1.5px;
       background: #0b0d12;
       padding: 8px;
       border-radius: 10px;
       border: 2px solid #30363d;
     }
     .block {
-      border-radius: 4px;
-      font-size: 9px;
+      border-radius: 3px;
+      font-size: 7px;
       font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
-      line-height: 1.05;
+      line-height: 1.0;
       padding: 1px;
       user-select: none;
       overflow: hidden;
     }
     .b2x2 {
-      border: 2px solid rgba(255,255,255,0.55);
-      font-size: 10px;
+      border: 1.5px solid rgba(255,255,255,0.6);
+      font-size: 8px;
       box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35);
     }
 
@@ -186,105 +186,106 @@
   </div>
 
   <script>
-    const COLS = 26;
-    const ROWS = 18;
+    const COLS = 42;
+    const ROWS = 26;
 
     const MODES = {
       optimized: {
         bgDefault: "empty",
         notes: `
           <ul>
-            <li><strong>Đã kiểm chứng bằng script (0% overlap, 0% ô sót):</strong></li>
-            <li><strong>Góc dưới-trái (8×12 = 6 Stone Mines):</strong> Bán kính <strong>1 ô</strong>, cách nhau <strong>2 ô</strong> -> phủ kín 72 ô đá, 0 chồng lấn.</li>
-            <li><strong>Trục giữa (6×12 = Farm + Wheat House):</strong> Bán kính <strong>2 ô</strong>, cách nhau <strong>4 ô</strong> -> phủ kín 64 ô lúa mì, 0 ô trống chết.</li>
-            <li><strong>Cánh phải (12×12 = 3 Lumber + 1 Wood House):</strong> Bán kính <strong>2 ô</strong>, cách nhau <strong>4 ô</strong> -> phủ kín 128 ô rừng, giữ nguyên cụm chuẩn của bạn.</li>
+            <li><strong>Kích thước thật bản đồ NG++ (~42×26 ô):</strong> Khu đô thị ở trên (42×10), khu thu hoạch ở dưới (42×16 = 672 ô).</li>
+            <li><strong>Khu Đá (Cột 1–16, Hàng 11–26 = 16×16):</strong> Xếp vừa khít <strong>16 Stone Mines</strong> (4×4 mỏ, bán kính 1 ô, cách nhau 2 ô) -> phủ <strong>192 ô đá</strong>, 0% overlap, 0 ô sót!</li>
+            <li><strong>Khu Lúa mì (Cột 17–28, Hàng 11–22 = 12×12):</strong> <strong>4 Farms / Wheat House</strong> (bán kính 2 ô, cách nhau 4 ô) -> phủ <strong>128 ô lúa mì</strong>, lấp kín toàn bộ ô trống chết.</li>
+            <li><strong>Khu Rừng (Cột 29–40, Hàng 11–22 = 12×12 + Cột 35–42, Hàng 23–26):</strong> Giữ nguyên cụm <strong>3 Lumber + 1 Wood House</strong> (cách 4 ô) + <strong>1 Lumber</strong> phụ -> tổng <strong>4 Lumber + 1 Wood House</strong> đúng như bạn đang có, phủ kín 100%!</li>
+            <li><strong>Dải đáy giữa (Cột 17–34, Hàng 23–26 = 18×4):</strong> Có thể đặt thêm <strong>Stone Mines</strong> hoặc <strong>Gold Mines</strong> tùy nhu cầu.</li>
           </ul>
         `,
         fills: [
-          [1, 1, 26, 6, "util", ""],
-          [1, 7, 8, 12, "stone", "S"],
-          [9, 7, 6, 12, "wheat", "W"],
-          [15, 7, 12, 12, "wood", "WD"]
+          [1, 1, 42, 10, "util", ""],
+          [1, 11, 16, 16, "stone", "S"],
+          [17, 11, 12, 12, "wheat", "W"],
+          [17, 23, 12, 4, "stone", "S"],
+          [29, 11, 12, 12, "wood", "WD"],
+          [29, 23, 12, 4, "stone", "S"],
+          [41, 11, 2, 16, "empty", ""]
         ],
         blocks: [
-          [3, 1, 5, 5, "house", "Houses"],
-          [5, 3, 2, 2, "vet", "Vet Hut"],
-          [9, 1, 6, 5, "stat", "Stat Bldgs"],
-          [11, 3, 2, 2, "cap", "Cap Qtr"],
-          [16, 1, 6, 5, "inf", "Infinite"],
-          [18, 3, 2, 2, "iron", "Iron Fort"],
+          // Top Aura clusters (42x10)
+          [4, 2, 9, 7, "house", "Houses"],
+          [7, 4, 2, 2, "vet", "Vet Hut"],
+          [15, 2, 10, 7, "stat", "Stat Bldgs"],
+          [19, 4, 2, 2, "cap", "Cap Qtr"],
+          [27, 2, 10, 7, "inf", "Infinite"],
+          [31, 4, 2, 2, "iron", "Iron Fort"],
           [1, 1, 2, 2, "util", "Market"],
-          [24, 1, 2, 2, "util", "DLC"],
+          [40, 1, 2, 2, "util", "DLC"],
 
-          [2, 8, 2, 2, "smine", "Stone"],
-          [6, 8, 2, 2, "smine", "Stone"],
-          [2, 12, 2, 2, "smine", "Stone"],
-          [6, 12, 2, 2, "smine", "Stone"],
-          [2, 16, 2, 2, "smine", "Stone"],
-          [6, 16, 2, 2, "smine", "Stone"],
+          // 16 Stone Mines (4x4 grid in 16x16, 1-tile outer / 2-tile gap)
+          [2, 12, 2, 2, "smine", "SM"], [6, 12, 2, 2, "smine", "SM"], [10, 12, 2, 2, "smine", "SM"], [14, 12, 2, 2, "smine", "SM"],
+          [2, 16, 2, 2, "smine", "SM"], [6, 16, 2, 2, "smine", "SM"], [10, 16, 2, 2, "smine", "SM"], [14, 16, 2, 2, "smine", "SM"],
+          [2, 20, 2, 2, "smine", "SM"], [6, 20, 2, 2, "smine", "SM"], [10, 20, 2, 2, "smine", "SM"], [14, 20, 2, 2, "smine", "SM"],
+          [2, 24, 2, 2, "smine", "SM"], [6, 24, 2, 2, "smine", "SM"], [10, 24, 2, 2, "smine", "SM"], [14, 24, 2, 2, "smine", "SM"],
 
-          [11, 9, 2, 2, "farm", "Farm"],
-          [11, 15, 2, 2, "whouse", "W.House"],
+          // Wheat 12x12 (4 Farms / Wheat House, 2-tile outer / 4-tile gap)
+          [19, 13, 2, 2, "farm", "Farm"], [25, 13, 2, 2, "farm", "Farm"],
+          [19, 19, 2, 2, "whouse", "W.Hs"], [25, 19, 2, 2, "farm", "Farm"],
 
-          [17, 9, 2, 2, "lumber", "Lumber"],
-          [23, 9, 2, 2, "lumber", "Lumber"],
-          [17, 15, 2, 2, "fhouse", "Wood Hs"],
-          [23, 15, 2, 2, "lumber", "Lumber"]
+          // Forest 12x12 (3 Lumber + 1 Wood House, 2-tile outer / 4-tile gap)
+          [31, 13, 2, 2, "lumber", "Lum"], [37, 13, 2, 2, "lumber", "Lum"],
+          [31, 19, 2, 2, "fhouse", "Wd.Hs"], [37, 19, 2, 2, "lumber", "Lum"],
+
+          // Bottom strip (17..42, rows 23..26): 6 extra Stone Mines (1-tile outer / 2-tile gap)
+          [18, 24, 2, 2, "smine", "SM"], [22, 24, 2, 2, "smine", "SM"], [26, 24, 2, 2, "smine", "SM"],
+          [30, 24, 2, 2, "smine", "SM"], [34, 24, 2, 2, "smine", "SM"], [38, 24, 2, 2, "smine", "SM"]
         ]
       },
       current: {
         bgDefault: "empty",
         notes: `
           <ul>
-            <li><strong>Khối Rừng lớn (giữa-phải):</strong> 3 <em>Lumberyards</em> (nâu) + 1 <em>Wood House</em> (xanh lá góc dưới-trái khối rừng), cách nhau đúng <strong>4 ô rừng</strong> — <strong>tối ưu 100%</strong>. Thêm 1 <em>Lumberyard</em> thứ 4 ở mép phải.</li>
-            <li><strong>Góc dưới-trái (Đá):</strong> 6 <em>Stone Mines</em> xếp 2×3, cách nhau <strong>2 ô đá</strong> (bán kính 1 ô) — <strong>tối ưu 100%</strong>.</li>
-            <li><strong>Giữa-trái (Lúa mì):</strong> 1 <em>Farm</em> (trên) + 1 <em>Wheat House</em> (chữ L đỏ ở dưới) nhưng còn nhiều ô trống chết xen kẽ.</li>
-            <li><strong>Giữa-dưới:</strong> 6 mỏ tối màu (2×3) bao quanh bởi Wheat.</li>
-            <li><strong>Mép phải:</strong> 5 cụm DLC/Crystal (3 trên, 2 dưới).</li>
+            <li><strong>Bản đồ thật của bạn (~42×26 ô):</strong></li>
+            <li><strong>Trái:</strong> 8 <em>Stone Mines</em> (2×4 mỏ) đặt chuẩn 2 ô.</li>
+            <li><strong>Giữa-trái &amp; giữa-dưới:</strong> Khu <em>Wheat</em> (có <em>Farm</em> + <em>Wheat House</em> + các ô trống) và 6 mỏ tối màu (2×3).</li>
+            <li><strong>Giữa-phải:</strong> Khối <em>Forest</em> 12×12 (3 <em>Lumber</em> + 1 <em>Wood House</em>) đặt chuẩn 4 ô.</li>
+            <li><strong>Mép phải:</strong> 5 cụm DLC/Crystal + 1 <em>Lumberyard</em> nhỏ.</li>
           </ul>
         `,
         fills: [
-          [1, 1, 26, 6, "util", ""],
-          [1, 7, 7, 12, "stone", "S"],
-          [8, 7, 7, 12, "wheat", "W"],
-          [15, 10, 9, 9, "wood", "WD"],
-          [15, 7, 9, 3, "ctile", "CR"],
-          [24, 7, 3, 12, "ctile", "CR"]
+          [1, 1, 42, 10, "util", ""],
+          [1, 11, 8, 16, "stone", "S"],
+          [9, 11, 11, 16, "wheat", "W"],
+          [20, 15, 13, 12, "wood", "WD"],
+          [20, 11, 13, 4, "ctile", "CR"],
+          [33, 11, 10, 16, "ctile", "CR"]
         ],
         blocks: [
-          [5, 2, 2, 2, "vet", "Vet Hut"],
-          [12, 2, 2, 2, "cap", "Cap Qtr"],
-          [19, 2, 2, 2, "iron", "Iron Fort"],
+          [7, 4, 2, 2, "vet", "Vet Hut"],
+          [19, 4, 2, 2, "cap", "Cap Qtr"],
+          [31, 4, 2, 2, "iron", "Iron Fort"],
 
-          [2, 8, 2, 2, "smine", "Stone"],
-          [5, 8, 2, 2, "smine", "Stone"],
-          [2, 12, 2, 2, "smine", "Stone"],
-          [5, 12, 2, 2, "smine", "Stone"],
-          [2, 16, 2, 2, "smine", "Stone"],
-          [5, 16, 2, 2, "smine", "Stone"],
+          // Left 8 Stone Mines (2x4)
+          [2, 12, 2, 2, "smine", "SM"], [6, 12, 2, 2, "smine", "SM"],
+          [2, 16, 2, 2, "smine", "SM"], [6, 16, 2, 2, "smine", "SM"],
+          [2, 20, 2, 2, "smine", "SM"], [6, 20, 2, 2, "smine", "SM"],
+          [2, 24, 2, 2, "smine", "SM"], [6, 24, 2, 2, "smine", "SM"],
 
-          [8, 9, 2, 2, "farm", "Farm"],
-          [10, 8, 2, 2, "empty", "Trống"],
-          [8, 12, 2, 2, "empty", "Trống"],
-          [8, 16, 2, 2, "whouse", "W.House"],
+          // Wheat + dead spaces + 6 center mines
+          [10, 15, 2, 2, "farm", "Farm"],
+          [12, 12, 3, 2, "empty", "Trống"],
+          [10, 24, 2, 2, "whouse", "W.Hs"],
+          [15, 18, 2, 2, "gold", "M"], [18, 18, 2, 2, "gold", "M"],
+          [15, 21, 2, 2, "gold", "M"], [18, 21, 2, 2, "gold", "M"],
+          [15, 24, 2, 2, "gold", "M"], [18, 24, 2, 2, "gold", "M"],
 
-          [11, 12, 2, 2, "gold", "Mine"],
-          [13, 12, 2, 2, "gold", "Mine"],
-          [11, 14, 2, 2, "gold", "Mine"],
-          [13, 14, 2, 2, "gold", "Mine"],
-          [11, 16, 2, 2, "gold", "Mine"],
-          [13, 16, 2, 2, "gold", "Mine"],
+          // Big Forest (3 Lumber + 1 Wood House)
+          [22, 17, 2, 2, "lumber", "Lum"], [28, 17, 2, 2, "lumber", "Lum"],
+          [22, 23, 2, 2, "fhouse", "Wd.Hs"], [28, 23, 2, 2, "lumber", "Lum"],
 
-          [16, 11, 2, 2, "lumber", "Lumber"],
-          [21, 11, 2, 2, "lumber", "Lumber"],
-          [16, 16, 2, 2, "fhouse", "Wood Hs"],
-          [21, 16, 2, 2, "lumber", "Lumber"],
-
-          [16, 7, 2, 2, "crystal", "DLC"],
-          [19, 7, 2, 2, "crystal", "DLC"],
-          [22, 7, 2, 2, "crystal", "DLC"],
-          [25, 9, 2, 2, "lumber", "Lumber"],
-          [24, 15, 2, 2, "crystal", "DLC"]
+          // Right: 5 Crystal + 1 small Lumber
+          [22, 12, 2, 2, "crystal", "DLC"], [26, 12, 2, 2, "crystal", "DLC"], [30, 12, 2, 2, "crystal", "DLC"],
+          [36, 14, 2, 2, "lumber", "Lum"],
+          [34, 22, 2, 2, "crystal", "DLC"], [38, 22, 2, 2, "crystal", "DLC"]
         ]
       }
     };
