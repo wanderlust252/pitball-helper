@@ -231,15 +231,34 @@ def _parse_odin_inner_grid(ser_bytes: bytes) -> list[list[bool]] | None:
     return [[vals[i * d1 + j] for j in range(d1)] for i in range(d0)]
 
 
+def _extract_display_name(tail: bytes, fallback: str) -> str:
+    """Extract the localized English display name from BuildingInfo trailing fields."""
+    strs = []
+    i = 0
+    while i < len(tail) - 4:
+        slen = struct.unpack_from("<i", tail, i)[0]
+        if 2 <= slen <= 150 and i + 4 + slen <= len(tail):
+            s = tail[i + 4 : i + 4 + slen]
+            if all(32 <= c < 127 for c in s):
+                strs.append(s.decode("ascii"))
+                i += 4 + ((slen + 3) & ~3)
+                continue
+        i += 4
+    gen_idx = next((idx for idx, s in enumerate(strs) if s.startswith("Generated/")), None)
+    if gen_idx is not None and gen_idx + 1 < len(strs):
+        return strs[gen_idx + 1]
+    return strs[0] if strs else fallback
+
+
 def load_building_catalog(data_dir: Path, enum_map: dict[int, str]) -> dict[int, dict]:
-    """Extract BuildingInfo footprints (TileSize, ColType, InnerGrid) from sharedassets1.assets."""
+    """Extract BuildingInfo footprints and display names from sharedassets1.assets."""
     sa1 = data_dir / "sharedassets1.assets"
     if not sa1.exists():
         return {}
     script_pid = _find_building_info_script_pid(data_dir / "globalgamemanagers.assets")
     b, objs = _parse_unity_assets(sa1)
     catalog = {}
-    for _pid, off, _sz, cid in objs:
+    for _pid, off, sz, cid in objs:
         if cid != 114:
             continue
         _scr_fid, scr_pid = struct.unpack_from("<iq", b, off + 16)
@@ -277,9 +296,12 @@ def load_building_catalog(data_dir: Path, enum_map: dict[int, str]) -> dict[int,
         else:
             base_cells = [(ix, iy) for ix in range(w) for iy in range(h)]
 
+        enum_name = enum_map.get(btype, asset_name)
+        display_name = _extract_display_name(b[q : off + sz], enum_name)
         catalog[btype] = {
             "type_id": btype,
-            "name": enum_map.get(btype, asset_name),
+            "name": enum_name,
+            "display_name": display_name,
             "asset_name": asset_name,
             "category": BUILDING_CATS.get(bcat, f"Cat_{bcat}"),
             "base_w": w,
@@ -492,6 +514,7 @@ def parse_save(save_path: Path, enum_map: dict[int, str], catalog: dict[int, dic
                 "id": b.get("Id"),
                 "type_id": tid,
                 "name": name,
+                "display_name": info["display_name"] if info else name,
                 "category": cat,
                 "is_resource": name in RESOURCE_NAMES,
                 "bx": bx,
@@ -566,8 +589,9 @@ def sync_html_current(result: dict, html_path: Path) -> None:
         cx = b["bx"] + 1
         cy = rows - (b["by"] + b["h"]) + 1
         cls = classify_building_css(name, b["category"])
-        short = name[:6] if b["w"] >= 2 else name[:3]
-        full = f"{name} (Lv.{b['lvl']}, rot={b['rot']}, {b['w']}x{b['h']})"
+        disp = b.get("display_name") or name
+        short = disp[:6] if b["w"] >= 2 else disp[:3]
+        full = f"{disp} (Lv.{b['lvl']}, rot={b['rot']}, {b['w']}x{b['h']})"
         if b["is_custom_shape"]:
             shape_cells = [[dx, b["h"] - 1 - dy] for dx, dy in b["cells"]]
             blocks.append([cx, cy, b["w"], b["h"], cls, short, full, shape_cells])
@@ -639,12 +663,17 @@ def main() -> int:
         items = non_res
         if args.filter:
             kw = args.filter.lower()
-            items = [b for b in result["buildings"] if kw in b["name"].lower()]
+            items = [
+                b for b in result["buildings"]
+                if kw in b["name"].lower() or kw in b.get("display_name", "").lower()
+            ]
         print(f"\nBuildings ({len(items)}):")
         for b in sorted(items, key=lambda x: (x["by"], x["bx"])):
             shape_str = "/".join(b["shape"])
+            disp = b.get("display_name") or b["name"]
+            label = disp if disp == b["name"] else f"{disp} [{b['name']}]"
             print(
-                f"  {b['name']:22s} pos=({b['bx']:2d},{b['by']:2d}) "
+                f"  {label:38s} pos=({b['bx']:2d},{b['by']:2d}) "
                 f"size={b['w']}x{b['h']} rot={b['rot']} lv={b['lvl']} shape=[{shape_str}]"
             )
 

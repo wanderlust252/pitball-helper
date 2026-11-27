@@ -7,7 +7,7 @@ import struct
 import sys
 from pathlib import Path
 
-from read_save import DEFAULT_DLL, DEFAULT_SAVE, load_building_enum, parse_save
+from read_save import DEFAULT_DLL, DEFAULT_SAVE, load_building_catalog, load_building_enum, parse_save
 
 RESOURCE_NAMES = ("Gold", "Wheat", "Wood", "Stone", "Gem")
 MARKER = b"\x01\x01\x0f\x00\x00\x00" + "MarketResources".encode("utf-16-le")
@@ -63,7 +63,9 @@ def main() -> int:
     print(f"After:  {format_resources(after)}")
 
     enum_map = load_building_enum(args.dll) if args.dll.exists() else {}
-    parsed = parse_save(args.save, enum_map)
+    data_dir = args.dll.parent.parent if args.dll.exists() else None
+    catalog = load_building_catalog(data_dir, enum_map) if data_dir and data_dir.exists() else {}
+    parsed = parse_save(args.save, enum_map, catalog)
     g = parsed["grid"]
     print(f"Verified save integrity: {g['cols']}x{g['rows']} grid, {len(parsed['buildings'])} buildings")
     return 0

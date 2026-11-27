@@ -6,7 +6,9 @@ Tài liệu quy tắc bắt buộc cho mọi AI agent làm việc trong project 
 Trước khi đưa ra bất kỳ đánh giá, gợi ý layout, build, hoặc cơ chế game nào:
 1. Đọc [`docs/game-mechanics.md`](./docs/game-mechanics.md) để nắm chắc cơ chế chuẩn và các bản cập nhật/DLC mới nhất.
 2. Nếu câu hỏi liên quan đến patch mới, nhân vật mới, công trình mới hoặc meta chưa có trong `docs/game-mechanics.md`, **bắt buộc phải tra cứu web (`search_web`)** trước rồi mới trả lời — **tuyệt đối không đoán mò**.
-3. **Đối chiếu data game & file save thực tế:** Khi kiểm tra, đánh giá hoặc cập nhật layout thị trấn, **bắt buộc chạy `python3 scripts/read_save.py`** (có thể thêm `--json <path>`) để lấy kích thước lưới, tên `BuildingType` từ `Assembly-CSharp.dll` và tọa độ công trình thật từ `meta1.yankai` — **tuyệt đối không tự đếm/đoán mò qua ảnh chụp** khi có sẵn data game.
+3. **Đối chiếu & sync data game từ file save thực tế:** Khi kiểm tra, đánh giá hoặc cập nhật layout thị trấn, **bắt buộc chạy `python3 scripts/read_save.py`** để lấy kích thước lưới, tên `BuildingType` từ `Assembly-CSharp.dll` và tọa độ công trình thật từ `meta1.yankai` — **tuyệt đối không tự đếm/đoán mò qua ảnh chụp** khi có sẵn data game:
+   - **Sync data game vào `layout-blueprint.html` (cập nhật mode `current`):** `python3 scripts/read_save.py --sync-html` (sau đó chạy `python3 scripts/verify_layout.py`).
+   - Các cờ hữu ích khác: `--buildings`, `--map`, `--json <path>`.
 
 ## 2. Trạng thái tiến trình của người dùng
 - **Game:** BALL x PIT (tên chính thức; user đôi khi gọi là PIT x Ball)
