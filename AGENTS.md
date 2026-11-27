@@ -17,5 +17,12 @@ Trước khi đưa ra bất kỳ đánh giá, gợi ý layout, build, hoặc cơ
 - **Kinh tế NG++:** Vàng (Gold) thường dư; điểm nghẽn chính ở NG++ là **Wheat (~40%) : Wood (~33%) : Stone (~26%)** để nuôi các nhà tăng chỉ số vô hạn, cộng thêm tài nguyên **Crystals** từ DLC *Risen Ballbylon*.
 - **Kiểm chứng ảnh chụp:** Khi đọc screenshot thị trấn, chỉ mô tả những gì thực sự thấy được và đối chiếu đúng hướng phóng từ mép dưới lên.
 
-## 4. Cập nhật kiến thức
+## 4. Tự kiểm chứng (Self-Verification)
+Sau mỗi lần chỉnh sửa `layout-blueprint.html`, **bắt buộc chạy**:
+```bash
+python3 scripts/verify_layout.py
+```
+Không chấp nhận commit nếu còn lỗi đặt chồng chéo, ô tài nguyên bị bỏ sót (0% coverage), hoặc vùng phủ bị overlap khi vẫn có thể tối ưu.
+
+## 5. Cập nhật kiến thức
 Khi có patch mới hoặc người dùng cập nhật tiến trình (ví dụ lên NG+++ hoặc DLC NG++), cập nhật ngay `README.md`, `AGENTS.md` và `docs/game-mechanics.md` rồi commit git.
