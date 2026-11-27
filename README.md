@@ -7,7 +7,6 @@ Project cá nhân hỗ trợ theo dõi tiến trình, đánh giá layout thị t
 - **DLC:** NG+
 
 ## Cấu trúc thư mục
-- `assets/` — Ảnh chụp màn hình layout thị trấn và các mốc quan trọng.
 - `docs/` — Ghi chú chiến thuật, đánh giá setup thu hoạch và kế hoạch tối ưu.
 
 ## Tài liệu

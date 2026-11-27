@@ -1,6 +1,5 @@
 # Đánh giá Setup Thu hoạch — BALL x PIT (Main NG++ / DLC NG+)
 
-Ảnh tham chiếu: [`assets/harvest-setup-ngpp.jpg`](../assets/harvest-setup-ngpp.jpg)  
 Sơ đồ trực quan (mở bằng trình duyệt): [`layout-blueprint.html`](../layout-blueprint.html)
 
 ---
