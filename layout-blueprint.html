@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BALL x PIT — Sơ đồ Layout đúng tỷ lệ (2×2 &amp; 1×1)</title>
+  <title>BALL x PIT — Sơ đồ Layout chuẩn bán kính 2 ô (4-tile spacing)</title>
   <style>
     :root {
       --bg: #0f1117;
@@ -30,7 +30,7 @@
       color: var(--text);
       line-height: 1.5;
     }
-    .container { max-width: 1280px; margin: 0 auto; }
+    .container { max-width: 1320px; margin: 0 auto; }
     h1 { margin: 0 0 6px; font-size: 22px; }
     .subtitle { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
 
@@ -57,7 +57,7 @@
 
     .grid-wrap {
       display: grid;
-      grid-template-columns: 1.7fr 1fr;
+      grid-template-columns: 1.75fr 1fr;
       gap: 20px;
       align-items: start;
     }
@@ -72,11 +72,11 @@
       padding: 16px;
     }
 
-    /* True 24x16 grid: 1x1 tiles and 2x2 buildings share exact scale */
+    /* 28x18 grid: exact 2x2 buildings + 4-tile spacing (2-tile radius) */
     .map-grid {
       display: grid;
-      grid-template-columns: repeat(24, minmax(0, 1fr));
-      grid-template-rows: repeat(16, 28px);
+      grid-template-columns: repeat(28, minmax(0, 1fr));
+      grid-template-rows: repeat(18, 25px);
       gap: 2px;
       background: #0b0d12;
       padding: 8px;
@@ -85,20 +85,20 @@
     }
     .block {
       border-radius: 4px;
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
-      line-height: 1.1;
-      padding: 2px;
+      line-height: 1.05;
+      padding: 1px;
       user-select: none;
       overflow: hidden;
     }
     .b2x2 {
-      border: 2px solid rgba(255,255,255,0.45);
-      font-size: 11px;
+      border: 2px solid rgba(255,255,255,0.55);
+      font-size: 10px;
       box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35);
     }
 
@@ -112,8 +112,10 @@
     .util { background: #475569; color: #f1f5f9; }
     .wheat { background: var(--wheat); color: #1c1917; }
     .farm { background: #b45309; color: #fff; }
+    .whouse { background: #dc2626; color: #fef2f2; }
     .wood { background: var(--wood); color: #ecfdf5; }
     .lumber { background: #14532d; color: #bbf7d0; }
+    .fhouse { background: #16a34a; color: #ffffff; }
     .stone { background: var(--stone); color: #0f172a; }
     .smine { background: #374151; color: #f9fafb; }
     .gold { background: var(--gold); color: #1c1917; }
@@ -135,7 +137,7 @@
 
     .legend {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
       gap: 8px;
       margin-top: 14px;
       font-size: 12px;
@@ -150,12 +152,12 @@
 </head>
 <body>
   <div class="container">
-    <h1>BALL x PIT — Sơ đồ Layout đúng tỷ lệ (Khối 2×2 &amp; Ô 1×1)</h1>
-    <p class="subtitle">Mọi công trình sản xuất/buff đều hiển thị đúng kích thước <strong>2×2</strong> (viền trắng); tài nguyên nền là ô <strong>1×1</strong>. Phóng từ <strong>mép dưới lên trên</strong>.</p>
+    <h1>BALL x PIT — Sơ đồ Layout chuẩn bán kính 2 ô (Khoảng cách 4 ô)</h1>
+    <p class="subtitle">Mỗi công trình thu hoạch <strong>2×2</strong> phủ thêm <strong>2 ô mọi phía</strong> (vùng <strong>6×6</strong> = 32 ô tài nguyên). Đặt cách nhau <strong>4 ô</strong> = 0% chồng lấn.</p>
 
     <div class="controls">
-      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (NG++ / DLC NG+)</button>
-      <button id="btn-cur" onclick="renderMode('current')">Mô phỏng Layout hiện tại của bạn</button>
+      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (Chuẩn 4-tile spacing)</button>
+      <button id="btn-cur" onclick="renderMode('current')">Mô phỏng đúng Layout hiện tại của bạn</button>
     </div>
 
     <div class="grid-wrap">
@@ -164,149 +166,132 @@
         <div class="launch-bar">▲ MÉP DƯỚI: ĐIỂM PHÓNG HARVESTER (BẮN HƯỚNG LÊN TRÊN) ▲</div>
         <div class="legend">
           <div class="legend-item"><span class="swatch b2" style="background:var(--aura-vet)"></span>Veteran's Hut (2×2)</div>
-          <div class="legend-item"><span class="swatch" style="background:#93c5fd"></span>Houses (trong vòng XP)</div>
           <div class="legend-item"><span class="swatch b2" style="background:var(--aura-cap)"></span>Captain's Quarters (2×2)</div>
-          <div class="legend-item"><span class="swatch" style="background:#d8b4fe"></span>Stat Buildings</div>
           <div class="legend-item"><span class="swatch b2" style="background:var(--aura-iron)"></span>Iron Fortress (2×2)</div>
           <div class="legend-item"><span class="swatch b2" style="background:#b45309"></span>Farm (2×2) / Wheat (1×1)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#dc2626"></span>Wheat House (2×2)</div>
           <div class="legend-item"><span class="swatch b2" style="background:#14532d"></span>Lumberyard (2×2) / Wood (1×1)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#16a34a"></span>Wood House (2×2)</div>
           <div class="legend-item"><span class="swatch b2" style="background:#374151"></span>Stone Mine (2×2) / Stone (1×1)</div>
-          <div class="legend-item"><span class="swatch b2" style="background:var(--gold)"></span>Gold Mine (2×2)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:var(--gold)"></span>Mine / Gold (2×2)</div>
           <div class="legend-item"><span class="swatch b2" style="background:#0f766e"></span>DLC Crystal Bldg (2×2)</div>
         </div>
       </div>
 
       <div class="info-card">
-        <h3 style="margin-top:0">Cách đọc sơ đồ</h3>
-        <ul>
-          <li><strong>Viền trắng đậm (2×2):</strong> Công trình lớn chiếm 4 ô (<em>Stone Mine, Farm, Lumberyard, Gold Mine, DLC Crystal, Vet Hut, Cap Qtr, Iron Fort</em>).</li>
-          <li><strong>Ô nhỏ không viền (1×1):</strong> Ô tài nguyên (<em>Wheat, Wood, Stone, Crystal</em>) hoặc ô trống.</li>
-        </ul>
+        <h3 style="margin-top:0">Phân tích theo bán kính 2 ô</h3>
         <div id="notes"></div>
       </div>
     </div>
   </div>
 
   <script>
-    const COLS = 24;
-    const ROWS = 16;
+    const COLS = 28;
+    const ROWS = 18;
 
-    // Each special block: [colStart(1-based), rowStart(1-based), w, h, cssClass, label]
     const MODES = {
       optimized: {
         bgDefault: "empty",
         notes: `
-          <h4>Ý đồ của phương án đề xuất:</h4>
           <ul>
-            <li><strong>Nửa trên (Hàng 1–6):</strong> Tách rõ 3 cụm Aura (<em>Veteran's Hut</em> + Houses; <em>Captain's Quarters</em> + Stats; <em>Iron Fortress</em> + Infinite Stats). Nhà không cần Aura (Market, Circus Tent...) đẩy ra 2 mép.</li>
-            <li><strong>Hàng dưới &amp; Trục giữa (Hàng 7–16, Cột 8–16):</strong> Lấp kín <strong>Wheat (1×1)</strong> quanh các <strong>Farm (2×2)</strong>, xóa sạch ô trống chết để bóng phóng từ mép dưới lên lướt xuyên mượt mà.</li>
-            <li><strong>Giữ tối thiểu Gold Mine (2×2):</strong> Chỉ giữ 1–2 mỏ vàng ở giữa nếu cần, nhường diện tích cho Đá, Lúa mì và Gỗ.</li>
-            <li><strong>Cánh trái (Cột 1–7):</strong> Cụm <strong>Stone Mines (2×2)</strong> + Đá (1×1) gọn gàng.</li>
-            <li><strong>Cánh phải (Cột 17–24):</strong> Thu gọn bớt rừng so với hiện tại (~33% Gỗ) với <strong>Lumberyards (2×2)</strong> + khu <strong>DLC Crystal (2×2)</strong>.</li>
+            <li><strong>Giữ nguyên cụm Rừng 12×12 siêu chuẩn của bạn:</strong> 3 <em>Lumberyards</em> + 1 <em>Wood House</em> (xanh lá) đặt cách nhau đúng <strong>4 ô rừng</strong> (mỗi nhà phủ 6×6 = 32 ô, 0% overlap).</li>
+            <li><strong>Giãn cụm Stone Mines ra chuẩn 4 ô:</strong> Thay vì đặt cách 2 ô như hiện tại (bị overlap), giãn các <em>Stone Mines</em> ra cách nhau <strong>4 ô đá</strong> để mỗi mỏ ăn trọn 32 ô đá.</li>
+            <li><strong>Lấp kín khu Wheat &amp; đặt Farm chuẩn 4 ô:</strong> Lấp hết ô trống chết ở khu giữa-trái, đặt <em>Farm</em> + <em>Wheat House</em> cách nhau <strong>4 ô lúa mì</strong> để đạt tỷ lệ NG++ (~40% Wheat : 33% Wood : 26% Stone).</li>
+            <li><strong>Dọn khu Crystal thừa:</strong> Sau khi đã max công trình DLC, dẹp 5 cụm Crystal bên phải để lấy đất mở rộng Stone/Wheat.</li>
           </ul>
         `,
         fills: [
-          // Top utility background
-          [1, 1, 24, 6, "util", ""],
-          // Bottom resource zones
-          [1, 7, 7, 10, "stone", "S"],
-          [8, 7, 9, 10, "wheat", "W"],
-          [17, 7, 8, 10, "wood", "WD"]
+          [1, 1, 28, 6, "util", ""],
+          [1, 7, 10, 12, "stone", "S"],
+          [11, 7, 6, 12, "wheat", "W"],
+          [17, 7, 12, 12, "wood", "WD"]
         ],
         blocks: [
-          // Aura clusters (Top)
+          // Top Aura clusters
           [3, 1, 5, 5, "house", "Houses"],
           [5, 3, 2, 2, "vet", "Vet Hut"],
-          [9, 1, 6, 5, "stat", "Stat Bldgs"],
-          [11, 3, 2, 2, "cap", "Cap Qtr"],
-          [16, 1, 5, 5, "inf", "Infinite"],
-          [18, 3, 2, 2, "iron", "Iron Fort"],
+          [10, 1, 6, 5, "stat", "Stat Bldgs"],
+          [12, 3, 2, 2, "cap", "Cap Qtr"],
+          [18, 1, 6, 5, "inf", "Infinite"],
+          [20, 3, 2, 2, "iron", "Iron Fort"],
           [1, 1, 2, 2, "util", "Market"],
-          [22, 1, 2, 2, "util", "DLC"],
+          [26, 1, 2, 2, "util", "DLC"],
 
-          // Left wing: Stone Mines (2x2)
-          [2, 8, 2, 2, "smine", "Stone Mine"],
-          [5, 8, 2, 2, "smine", "Stone Mine"],
-          [2, 11, 2, 2, "smine", "Stone Mine"],
-          [5, 11, 2, 2, "smine", "Stone Mine"],
-          [2, 14, 2, 2, "smine", "Stone Mine"],
-          [5, 14, 2, 2, "smine", "Stone Mine"],
+          // Left: Stone Mines spaced 4 tiles apart (2-tile margin outside, 4-tile gap inside)
+          [3, 9, 2, 2, "smine", "Stone"],
+          [9, 9, 2, 2, "smine", "Stone"],
+          [3, 15, 2, 2, "smine", "Stone"],
+          [9, 15, 2, 2, "smine", "Stone"],
 
-          // Center: Farms (2x2) + 1 Gold Mine (2x2)
-          [9, 9, 2, 2, "farm", "Farm"],
-          [14, 9, 2, 2, "farm", "Farm"],
-          [11, 11, 2, 2, "gold", "Gold Mine"],
-          [9, 14, 2, 2, "farm", "Farm"],
-          [14, 14, 2, 2, "farm", "Farm"],
+          // Center: Farms + Wheat House spaced 4 tiles apart
+          [13, 9, 2, 2, "farm", "Farm"],
+          [13, 15, 2, 2, "whouse", "W.House"],
 
-          // Right wing: Lumberyards (2x2) — bỏ Crystal nếu đã max nhà DLC
-          [18, 8, 2, 2, "lumber", "Lumber"],
-          [18, 12, 2, 2, "lumber", "Lumber"],
-          [21, 9, 2, 2, "lumber", "Lumber"],
-          [21, 13, 2, 2, "lumber", "Lumber"]
+          // Right: Exact 12x12 Forest block (3 Lumber + 1 Wood House, 4-tile gap)
+          [19, 9, 2, 2, "lumber", "Lumber"],
+          [25, 9, 2, 2, "lumber", "Lumber"],
+          [19, 15, 2, 2, "fhouse", "Wood Hs"],
+          [25, 15, 2, 2, "lumber", "Lumber"]
         ]
       },
       current: {
         bgDefault: "empty",
         notes: `
-          <h4>Đối chiếu với ảnh chụp hiện tại của bạn:</h4>
           <ul>
-            <li><strong>Nửa trên (Hàng 1–6):</strong> Toàn bộ nhà chính, nhà stat, Circus Tent... đã nằm gọn phía trên.</li>
-            <li><strong>Góc dưới-trái:</strong> 6 <strong>Stone Mines (2×2)</strong> xếp 2×3 rất ngay ngắn, xung quanh là đá 1×1.</li>
-            <li><strong>Giữa-trái:</strong> Khu <strong>Wheat</strong> có 1 <strong>Farm (2×2)</strong> nhưng xen kẽ nhiều <strong>ô trống (trống đen)</strong>.</li>
-            <li><strong>Giữa-dưới:</strong> 6 mỏ tối màu (2×2) xếp 2×3, bao quanh bởi lúa mì.</li>
-            <li><strong>Giữa-phải:</strong> Khối <strong>Forest</strong> rất lớn với 4 <strong>Lumberyards (2×2)</strong> bên trong, viền ngoài là 1 hàng lúa mì.</li>
-            <li><strong>Mép phải:</strong> 5 công trình xanh (2×2) chia cụm trên/dưới + 1 cụm rừng nhỏ.</li>
+            <li><strong>Khối Rừng lớn (giữa-phải):</strong> 3 <em>Lumberyards</em> (nâu) + 1 <em>Wood House</em> (xanh lá góc dưới-trái khối rừng), cách nhau đúng <strong>4 ô rừng</strong> — <strong>tối ưu 100%</strong>. Thêm 1 <em>Lumberyard</em> thứ 4 ở mép phải.</li>
+            <li><strong>Góc dưới-trái (Đá):</strong> 6 <em>Stone Mines</em> xếp 2×3, nhưng chỉ cách nhau <strong>2 ô đá</strong> (đang bị chồng lấn vùng phủ).</li>
+            <li><strong>Giữa-trái (Lúa mì):</strong> 1 <em>Farm</em> (trên) + 1 <em>Wheat House</em> (chữ L đỏ ở dưới) nhưng còn nhiều ô trống chết xen kẽ.</li>
+            <li><strong>Giữa-dưới:</strong> 6 mỏ tối màu (2×3) bao quanh bởi Wheat.</li>
+            <li><strong>Mép phải:</strong> 5 cụm DLC/Crystal (3 trên, 2 dưới) đặt thưa 1 ô.</li>
           </ul>
         `,
         fills: [
-          [1, 1, 24, 6, "util", ""],
-          [1, 7, 6, 10, "stone", "S"],
-          [7, 7, 7, 10, "wheat", "W"],
-          [14, 10, 8, 7, "wood", "WD"],
-          [14, 7, 8, 3, "ctile", "CR"],
-          [22, 7, 3, 10, "ctile", "CR"]
+          [1, 1, 28, 6, "util", ""],
+          [1, 7, 7, 12, "stone", "S"],
+          [8, 7, 8, 12, "wheat", "W"],
+          [16, 10, 9, 9, "wood", "WD"],
+          [16, 7, 9, 3, "ctile", "CR"],
+          [25, 7, 4, 12, "ctile", "CR"]
         ],
         blocks: [
-          // Top rough representation
-          [4, 2, 2, 2, "vet", "Vet Hut"],
-          [11, 2, 2, 2, "cap", "Cap Qtr"],
-          [18, 2, 2, 2, "iron", "Iron Fort"],
+          [5, 2, 2, 2, "vet", "Vet Hut"],
+          [13, 2, 2, 2, "cap", "Cap Qtr"],
+          [21, 2, 2, 2, "iron", "Iron Fort"],
 
-          // Left: 6 Stone Mines (2x2)
-          [1, 8, 2, 2, "smine", "Stone"],
-          [4, 8, 2, 2, "smine", "Stone"],
-          [1, 11, 2, 2, "smine", "Stone"],
-          [4, 11, 2, 2, "smine", "Stone"],
-          [1, 14, 2, 2, "smine", "Stone"],
-          [4, 14, 2, 2, "smine", "Stone"],
+          // Left: 6 Stone Mines with 2-tile spacing (overlapping)
+          [2, 8, 2, 2, "smine", "Stone"],
+          [5, 8, 2, 2, "smine", "Stone"],
+          [2, 12, 2, 2, "smine", "Stone"],
+          [5, 12, 2, 2, "smine", "Stone"],
+          [2, 16, 2, 2, "smine", "Stone"],
+          [5, 16, 2, 2, "smine", "Stone"],
 
-          // Dead spaces in wheat area
-          [8, 8, 2, 1, "empty", "Trống"],
-          [7, 11, 2, 2, "empty", "Trống"],
-          [9, 13, 1, 2, "empty", "Trống"],
+          // Wheat area: Farm + dead spaces + Wheat House + 6 center mines
+          [9, 9, 2, 2, "farm", "Farm"],
+          [11, 8, 2, 2, "empty", "Trống"],
+          [8, 12, 2, 2, "empty", "Trống"],
+          [9, 16, 2, 2, "whouse", "W.House"],
 
-          // Farm + 6 center mines
-          [7, 9, 2, 2, "farm", "Farm"],
-          [10, 11, 2, 2, "gold", "Mine"],
-          [12, 11, 2, 2, "gold", "Mine"],
-          [10, 13, 2, 2, "gold", "Mine"],
-          [12, 13, 2, 2, "gold", "Mine"],
-          [10, 15, 2, 2, "gold", "Mine"],
-          [12, 15, 2, 2, "gold", "Mine"],
+          [12, 12, 2, 2, "gold", "Mine"],
+          [14, 12, 2, 2, "gold", "Mine"],
+          [12, 14, 2, 2, "gold", "Mine"],
+          [14, 14, 2, 2, "gold", "Mine"],
+          [12, 16, 2, 2, "gold", "Mine"],
+          [14, 16, 2, 2, "gold", "Mine"],
 
-          // Giant Forest + 4 Lumberyards
-          [15, 11, 2, 2, "lumber", "Lumber"],
-          [19, 11, 2, 2, "lumber", "Lumber"],
-          [15, 14, 2, 2, "lumber", "Lumber"],
-          [19, 14, 2, 2, "lumber", "Lumber"],
+          // Big Forest: 3 Lumber + 1 Wood House (exact 4-tile spacing!)
+          [17, 11, 2, 2, "lumber", "Lumber"],
+          [22, 11, 2, 2, "lumber", "Lumber"],
+          [17, 16, 2, 2, "fhouse", "Wood Hs"],
+          [22, 16, 2, 2, "lumber", "Lumber"],
 
-          // Right side green/crystal buildings
-          [15, 7, 2, 2, "crystal", "Green"],
-          [18, 7, 2, 2, "crystal", "Green"],
-          [21, 7, 2, 2, "crystal", "Green"],
-          [21, 13, 2, 2, "crystal", "Green"],
-          [23, 13, 2, 2, "crystal", "Green"]
+          // Far right: 5 Crystal + 1 small Lumber
+          [17, 7, 2, 2, "crystal", "DLC"],
+          [20, 7, 2, 2, "crystal", "DLC"],
+          [23, 7, 2, 2, "crystal", "DLC"],
+          [26, 9, 2, 2, "lumber", "Lumber"],
+          [25, 15, 2, 2, "crystal", "DLC"],
+          [27, 15, 2, 2, "crystal", "DLC"]
         ]
       }
     };
@@ -320,7 +305,6 @@
       const mode = MODES[modeKey];
       document.getElementById("notes").innerHTML = mode.notes;
 
-      // Build 24x16 cell matrix first so 1x1 background tiles never overlap 2x2 blocks
       const grid = Array.from({ length: ROWS }, () =>
         Array.from({ length: COLS }, () => ({ cls: mode.bgDefault, text: "" }))
       );
@@ -337,7 +321,6 @@
 
       const occupied = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
 
-      // Place explicit blocks (2x2 or multi-tile)
       mode.blocks.forEach(([cx, cy, w, h, cls, label]) => {
         for (let r = cy - 1; r < cy - 1 + h; r++) {
           for (let c = cx - 1; c < cx - 1 + w; c++) {
@@ -354,7 +337,6 @@
         mapEl.appendChild(div);
       });
 
-      // Fill remaining 1x1 cells
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           if (occupied[r][c]) continue;
