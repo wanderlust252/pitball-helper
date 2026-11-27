@@ -1,0 +1,37 @@
+# BALL x PIT — Cơ chế chuẩn & Lịch sử Update / DLC (Cập nhật 11/2026)
+
+> File này là nguồn tham chiếu sự thật (source of truth) cho project. Mọi đánh giá layout và chiến thuật phải tuân theo các cơ chế đã kiểm chứng bên dưới.
+
+---
+
+## 1. Cơ chế Harvest & Xây dựng thị trấn (New Ballbylon)
+
+- **Điểm phóng Harvester:** Luôn phóng từ **mép dưới cùng (bottom edge)** của bản đồ, nhắm **hướng lên trên** vào thị trấn.
+- **Tương tác ô tài nguyên:**
+  - **Wheat (Lúa mì):** Nhân vật đi xuyên qua mượt, ít mất đà -> lý tưởng đặt ở hàng đầu/lối vào phía dưới hoặc làm đường dẫn.
+  - **Forest (Gỗ) & Stone (Đá):** Là vật cản làm bóng dội lại (trừ khi nhân vật có trait *Wood Piercing* hoặc *Stone Piercing*).
+  - **Passive Production:** *Farm*, *Lumberyard*, *Stone Mine*, *Gold Mine* khi gắn công nhân sẽ tự động sinh tài nguyên theo thời gian, kết hợp **Market** để quy đổi tài nguyên dư.
+- **Kinh tế Endgame (NG+ / NG++):**
+  - Gold tích lũy rất nhanh nên không còn là nút thắt chính ở NG++.
+  - Các công trình scale chỉ số vô hạn (*Hospital, Capitolium, Grand Museum...*) tiêu thụ chủ yếu **Wheat (~40%) : Wood (~33%) : Stone (~26%)**.
+- **3 Cụm Aura trọng tâm ở khu đô thị:**
+  1. **Veteran's Hut:** Bao trọn toàn bộ *Houses* (+EXP cho nhân vật).
+  2. **Captain's Quarters:** Bao trọn các *Stat Buildings* chính.
+  3. **Iron Fortress:** Đặt cạnh/bao quanh các *Infinite Stat Buildings*.
+
+---
+
+## 2. Các bản cập nhật miễn phí lớn trong năm 2026
+
+1. **The Regal Update (01/2026):** Thêm nhân vật, bóng, passive và đường tiến hóa (evolution) mới.
+2. **The Shadow Update (04/2026):** Ra mắt cùng bản mobile (iOS/Android). Thêm bóng (*Venom, Time Bomb, Timestop, Warp, X-Ray, Sniper*) và passive (*Sword Breaker, Argent Stopwatch, Arrow of Fate, Full Metal Rapier*).
+3. **The Naturalist Update (08/2026):** Bản free update lớn cuối cùng. Thêm 2 nhân vật (*The Ballbearer* — x2 slot bóng nhưng không có passive; *The Hoary Hoarder* — chỉ 2 slot bóng nhưng x2 slot passive), 11 bóng mới (*Lightning Bug, Mosquito Kingdom, Drill, Flesh, Armageddon...*) và 5 passive mới (*Platinum Dumbbell, Inglorious Hammer...*).
+
+---
+
+## 3. DLC "Risen Ballbylon" (11/2026)
+
+- **Bối cảnh & Tiến trình:** Đảo ngược hướng leo tháp (đi LÊN vào tàn tích thành phố bay *Risen Ballbylon* qua 4 chiến trường mới, >40 kẻ địch mới).
+- **Tài nguyên mới:** **Crystals** — dùng để xây và vận hành các công trình DLC cấp cao trong thị trấn.
+- **Công trình mới (20 công trình):** Nổi bật gồm *Crystal Monolith*, *Floating Fortress*, *Fission Chamber*, *Soup Kitchen*, *Circus Tent*, v.v.
+- **Nội dung khác:** 8 nhân vật mới (*The Sentinel*, *The Wallbreaker / Stonewaller*, *The Right Hand Man*...), 24 bóng mới (*Beast Ball, Kaiju Ball, Misfortune Ball, Hedgehog Ball...*), 45 passive mới (*Lucky Coin, Eldritch Gauntlet, Vampire's Kiss, Volatile Explosive, Relentless Whip...*).
