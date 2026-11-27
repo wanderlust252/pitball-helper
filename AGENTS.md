@@ -21,12 +21,25 @@ Trước khi đưa ra bất kỳ đánh giá, gợi ý layout, build, hoặc cơ
 - **Kinh tế NG++:** Vàng (Gold) thường dư; điểm nghẽn chính ở NG++ là **Wheat (~40%) : Wood (~33%) : Stone (~26%)** để nuôi các nhà tăng chỉ số vô hạn, cộng thêm tài nguyên **Crystals** từ DLC *Risen Ballbylon*.
 - **Kiểm chứng ảnh chụp:** Khi đọc screenshot thị trấn, chỉ mô tả những gì thực sự thấy được và đối chiếu đúng hướng phóng từ mép dưới lên.
 
-## 4. Tự kiểm chứng (Self-Verification)
+## 4. Bản đồ Script & Lệnh chạy sẵn (Không cần phân tích lại)
+Khi người dùng yêu cầu các tác vụ liên quan đến file save hoặc layout, chạy thẳng script tương ứng dưới đây thay vì đọc/phân tích lại source code:
+
+| Tác vụ / Yêu cầu | Lệnh chạy | Ghi chú |
+|---|---|---|
+| **Đọc save / xem map / liệt kê công trình** | `python3 scripts/read_save.py [--map] [--buildings] [--filter <tên>] [--json <path>]` | Đọc `meta1.yankai` + `Assembly-CSharp.dll` |
+| **Sync save thực tế vào `layout-blueprint.html`** | `python3 scripts/read_save.py --sync-html` | Cập nhật mode `current`, sau đó chạy `verify_layout.py` |
+| **Reset lạm phát Market (`MarketResources`)** | `python3 scripts/reset_market.py` | Tự backup sang `meta1.yankai.bak`; thêm `--dry-run` để xem trước |
+| **Áp dụng layout tối ưu từ HTML vào save** | `python3 scripts/apply_layout.py --apply` | Mặc định (không `--apply`) chỉ dry-run/preview; **game phải đóng**; có `--restore <bak>` để khôi phục |
+| **Kiểm tra hợp lệ `layout-blueprint.html`** | `python3 scripts/verify_layout.py` | Kiểm tra đặt chồng chéo, bỏ sót tài nguyên, overlap vùng phủ |
+
+> **Lưu ý Sandbox:** Các lệnh đọc/ghi `meta1.yankai` tại `/Users/bom/Library/Application Support/Kenny Sun/BALL x PIT/meta1.yankai` nằm ngoài workspace nên cần quyền truy cập ngoài sandbox (nếu chạy trong sandbox bị `PermissionError`, chạy lại với `BypassSandbox=true`).
+
+## 5. Tự kiểm chứng (Self-Verification)
 Sau mỗi lần chỉnh sửa `layout-blueprint.html`, **bắt buộc chạy**:
 ```bash
 python3 scripts/verify_layout.py
 ```
 Không chấp nhận commit nếu còn lỗi đặt chồng chéo, ô tài nguyên bị bỏ sót (0% coverage), hoặc vùng phủ bị overlap khi vẫn có thể tối ưu.
 
-## 5. Cập nhật kiến thức
+## 6. Cập nhật kiến thức
 Khi có patch mới hoặc người dùng cập nhật tiến trình (ví dụ lên NG+++ hoặc DLC NG++), cập nhật ngay `README.md`, `AGENTS.md` và `docs/game-mechanics.md` rồi commit git.
