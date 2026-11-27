@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BALL x PIT — Sơ đồ Layout NG++ / DLC NG+</title>
+  <title>BALL x PIT — Sơ đồ Layout đúng tỷ lệ (2×2 &amp; 1×1)</title>
   <style>
     :root {
       --bg: #0f1117;
@@ -15,9 +15,10 @@
       --wood: #3c6e47;
       --stone: #8b949e;
       --gold: #f2c94c;
-      --aura-vet: #58a6ff;
-      --aura-cap: #bc8cff;
-      --aura-iron: #ff7b72;
+      --crystal: #2dd4bf;
+      --aura-vet: #2563eb;
+      --aura-cap: #9333ea;
+      --aura-iron: #dc2626;
       --empty: #13161f;
     }
     * { box-sizing: border-box; }
@@ -29,15 +30,15 @@
       color: var(--text);
       line-height: 1.5;
     }
-    .container { max-width: 1180px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; font-size: 24px; }
-    .subtitle { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .subtitle { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
 
     .controls {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     button {
       background: var(--panel);
@@ -56,11 +57,11 @@
 
     .grid-wrap {
       display: grid;
-      grid-template-columns: 1.5fr 1fr;
+      grid-template-columns: 1.7fr 1fr;
       gap: 20px;
       align-items: start;
     }
-    @media (max-width: 960px) {
+    @media (max-width: 1024px) {
       .grid-wrap { grid-template-columns: 1fr; }
     }
 
@@ -71,17 +72,18 @@
       padding: 16px;
     }
 
+    /* True 24x16 grid: 1x1 tiles and 2x2 buildings share exact scale */
     .map-grid {
       display: grid;
-      grid-template-columns: repeat(16, 1fr);
-      gap: 3px;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      grid-template-rows: repeat(16, 28px);
+      gap: 2px;
       background: #0b0d12;
       padding: 8px;
       border-radius: 10px;
       border: 2px solid #30363d;
     }
-    .cell {
-      aspect-ratio: 1;
+    .block {
       border-radius: 4px;
       font-size: 10px;
       font-weight: 700;
@@ -89,24 +91,34 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      color: #0d1117;
+      line-height: 1.1;
+      padding: 2px;
       user-select: none;
+      overflow: hidden;
     }
-    .cell.empty { background: var(--empty); color: #3d4451; border: 1px dashed #222733; }
-    .cell.vet { background: var(--aura-vet); color: #fff; box-shadow: 0 0 0 2px rgba(88,166,255,0.45); }
-    .cell.house { background: #93c5fd; }
-    .cell.cap { background: var(--aura-cap); color: #fff; box-shadow: 0 0 0 2px rgba(188,140,255,0.45); }
-    .cell.stat { background: #d8b4fe; }
-    .cell.iron { background: var(--aura-iron); color: #fff; }
-    .cell.inf { background: #fca5a5; }
-    .cell.util { background: #475569; color: #e2e8f0; }
-    .cell.wheat { background: var(--wheat); }
-    .cell.farm { background: #b45309; color: #fff; }
-    .cell.wood { background: var(--wood); color: #e2e8f0; }
-    .cell.lumber { background: #14532d; color: #bbf7d0; border: 1px solid #4ade80; }
-    .cell.stone { background: var(--stone); }
-    .cell.smine { background: #4b5563; color: #f9fafb; border: 1px solid #d1d5db; }
-    .cell.gold { background: var(--gold); border: 1px solid #fef08a; }
+    .b2x2 {
+      border: 2px solid rgba(255,255,255,0.45);
+      font-size: 11px;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35);
+    }
+
+    .empty { background: var(--empty); border: 1px dashed #222733; color: #3d4451; }
+    .vet { background: var(--aura-vet); color: #fff; }
+    .house { background: #93c5fd; color: #0f172a; }
+    .cap { background: var(--aura-cap); color: #fff; }
+    .stat { background: #d8b4fe; color: #1e1b4b; }
+    .iron { background: var(--aura-iron); color: #fff; }
+    .inf { background: #fca5a5; color: #450a0a; }
+    .util { background: #475569; color: #f1f5f9; }
+    .wheat { background: var(--wheat); color: #1c1917; }
+    .farm { background: #b45309; color: #fff; }
+    .wood { background: var(--wood); color: #ecfdf5; }
+    .lumber { background: #14532d; color: #bbf7d0; }
+    .stone { background: var(--stone); color: #0f172a; }
+    .smine { background: #374151; color: #f9fafb; }
+    .gold { background: var(--gold); color: #1c1917; }
+    .crystal { background: #0f766e; color: #ccfbf1; }
+    .ctile { background: var(--crystal); color: #042f2e; }
 
     .launch-bar {
       margin-top: 8px;
@@ -114,7 +126,7 @@
       border: 1px solid #ef4444;
       color: #fecaca;
       text-align: center;
-      padding: 6px 10px;
+      padding: 7px 10px;
       border-radius: 6px;
       font-size: 12px;
       font-weight: 700;
@@ -123,46 +135,26 @@
 
     .legend {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
       gap: 8px;
       margin-top: 14px;
       font-size: 12px;
     }
     .legend-item { display: flex; align-items: center; gap: 8px; }
     .swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
-
-    .ratio-bar {
-      display: flex;
-      height: 16px;
-      border-radius: 8px;
-      overflow: hidden;
-      margin: 10px 0 6px;
-      border: 1px solid var(--border);
-    }
-    .r-wheat { width: 40%; background: var(--wheat); }
-    .r-wood { width: 33%; background: var(--wood); }
-    .r-stone { width: 27%; background: var(--stone); }
+    .swatch.b2 { border: 2px solid rgba(255,255,255,0.65); }
 
     ul { padding-left: 18px; margin: 8px 0; }
     li { margin-bottom: 6px; font-size: 13.5px; }
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      background: #232938;
-      color: #93c5fd;
-    }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>BALL x PIT — Sơ đồ Layout NG++ &amp; DLC NG+</h1>
-    <p class="subtitle">Phóng từ <strong>mép dưới hướng lên trên</strong> — đối chiếu theo meta cộng đồng (Steam Guides / r/BallxPit) và ảnh thị trấn hiện tại của bạn.</p>
+    <h1>BALL x PIT — Sơ đồ Layout đúng tỷ lệ (Khối 2×2 &amp; Ô 1×1)</h1>
+    <p class="subtitle">Mọi công trình sản xuất/buff đều hiển thị đúng kích thước <strong>2×2</strong> (viền trắng); tài nguyên nền là ô <strong>1×1</strong>. Phóng từ <strong>mép dưới lên trên</strong>.</p>
 
     <div class="controls">
-      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án tối ưu (NG++ Endgame)</button>
+      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (NG++ / DLC NG+)</button>
       <button id="btn-cur" onclick="renderMode('current')">Mô phỏng Layout hiện tại của bạn</button>
     </div>
 
@@ -171,110 +163,154 @@
         <div id="map" class="map-grid"></div>
         <div class="launch-bar">▲ MÉP DƯỚI: ĐIỂM PHÓNG HARVESTER (BẮN HƯỚNG LÊN TRÊN) ▲</div>
         <div class="legend">
-          <div class="legend-item"><span class="swatch" style="background:var(--aura-vet)"></span>Veteran's Hut (XP Aura)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:var(--aura-vet)"></span>Veteran's Hut (2×2)</div>
           <div class="legend-item"><span class="swatch" style="background:#93c5fd"></span>Houses (trong vòng XP)</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--aura-cap)"></span>Captain's Quarters</div>
+          <div class="legend-item"><span class="swatch b2" style="background:var(--aura-cap)"></span>Captain's Quarters (2×2)</div>
           <div class="legend-item"><span class="swatch" style="background:#d8b4fe"></span>Stat Buildings</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--aura-iron)"></span>Iron Fortress + Infinite</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--wheat)"></span>Wheat / Farm (40%)</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--wood)"></span>Forest / Lumber (33%)</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--stone)"></span>Stone / Stone Mine (26%)</div>
-          <div class="legend-item"><span class="swatch" style="background:var(--gold)"></span>Gold Mine</div>
+          <div class="legend-item"><span class="swatch b2" style="background:var(--aura-iron)"></span>Iron Fortress (2×2)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#b45309"></span>Farm (2×2) / Wheat (1×1)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#14532d"></span>Lumberyard (2×2) / Wood (1×1)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#374151"></span>Stone Mine (2×2) / Stone (1×1)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:var(--gold)"></span>Gold Mine (2×2)</div>
+          <div class="legend-item"><span class="swatch b2" style="background:#0f766e"></span>DLC Crystal Bldg (2×2)</div>
         </div>
       </div>
 
       <div class="info-card">
-        <h3 style="margin-top:0">Nguyên tắc từ cộng đồng (NG++ Meta)</h3>
-        <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">
-          Harvester luôn phóng từ <strong>mép dưới hướng lên trên</strong>. Ở NG++, Vàng (Gold) thường đã dư; nút thắt thực sự là <strong>Wheat / Wood / Stone</strong> để nuôi các nhà tăng chỉ số vô hạn (Hospital, Capitolium, Grand Museum...).
-        </p>
-        <div class="badge">Tỷ lệ tiêu thụ chuẩn cộng đồng</div>
-        <div class="ratio-bar">
-          <div class="r-wheat" title="Wheat ~40%"></div>
-          <div class="r-wood" title="Wood ~33%"></div>
-          <div class="r-stone" title="Stone ~26%"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:14px;">
-          <span>Wheat ~40%</span>
-          <span>Wood ~33%</span>
-          <span>Stone ~26%</span>
-        </div>
-
+        <h3 style="margin-top:0">Cách đọc sơ đồ</h3>
+        <ul>
+          <li><strong>Viền trắng đậm (2×2):</strong> Công trình lớn chiếm 4 ô (<em>Stone Mine, Farm, Lumberyard, Gold Mine, DLC Crystal, Vet Hut, Cap Qtr, Iron Fort</em>).</li>
+          <li><strong>Ô nhỏ không viền (1×1):</strong> Ô tài nguyên (<em>Wheat, Wood, Stone, Crystal</em>) hoặc ô trống.</li>
+        </ul>
         <div id="notes"></div>
       </div>
     </div>
   </div>
 
   <script>
+    const COLS = 24;
+    const ROWS = 16;
+
+    // Each special block: [colStart(1-based), rowStart(1-based), w, h, cssClass, label]
     const MODES = {
       optimized: {
+        bgDefault: "empty",
         notes: `
-          <h4 style="margin:0 0 6px;">Điểm cải thiện (Bắn từ mép dưới lên):</h4>
+          <h4>Ý đồ của phương án đề xuất:</h4>
           <ul>
-            <li><strong>Nửa trên (Aura + Tường dội trên):</strong> Gom <em>Houses</em> quanh <strong>Veteran's Hut</strong>, <em>Stat Buildings</em> quanh <strong>Captain's Quarters</strong>, và <em>Infinite Stat</em> quanh <strong>Iron Fortress</strong>.</li>
-            <li><strong>Cửa vào ở mép dưới = Wheat (Lúa mì):</strong> Đặt Wheat ở hàng dưới/hành lang giữa để khi phóng từ dưới lên, bóng lướt xuyên qua lúa mì rất mượt, giữ tốc độ lao sâu vào các cụm mỏ/rừng phía trên.</li>
-            <li><strong>Cân bằng lại tỷ lệ (~40% Wheat / ~33% Wood / ~26% Stone):</strong> Thu gọn bớt khối rừng quá lớn bên phải để lấp kín các ô trống chết ở khu lúa mì và tăng thêm Đá/Farm.</li>
-            <li><strong>Khe nảy (Corridor) cho Wood/Stone Piercing:</strong> Sắp xếp Đá &amp; Rừng thành các dải gọn để nếu bạn bắn góc thấp từ mép dưới, bóng nảy qua lại liên tục thay vì lọt vào ô trống.</li>
+            <li><strong>Nửa trên (Hàng 1–6):</strong> Tách rõ 3 cụm Aura (<em>Veteran's Hut</em> + Houses; <em>Captain's Quarters</em> + Stats; <em>Iron Fortress</em> + Infinite Stats). Nhà không cần Aura (Market, Circus Tent...) đẩy ra 2 mép.</li>
+            <li><strong>Hàng dưới &amp; Trục giữa (Hàng 7–16, Cột 8–16):</strong> Lấp kín <strong>Wheat (1×1)</strong> quanh các <strong>Farm (2×2)</strong>, xóa sạch ô trống chết để bóng phóng từ mép dưới lên lướt xuyên mượt mà.</li>
+            <li><strong>Giữ tối thiểu Gold Mine (2×2):</strong> Chỉ giữ 1–2 mỏ vàng ở giữa nếu cần, nhường diện tích cho Đá, Lúa mì và Gỗ.</li>
+            <li><strong>Cánh trái (Cột 1–7):</strong> Cụm <strong>Stone Mines (2×2)</strong> + Đá (1×1) gọn gàng.</li>
+            <li><strong>Cánh phải (Cột 17–24):</strong> Thu gọn bớt rừng so với hiện tại (~33% Gỗ) với <strong>Lumberyards (2×2)</strong> + khu <strong>DLC Crystal (2×2)</strong>.</li>
           </ul>
         `,
-        rows: [
-          "U,U,H,H,H,H,S,S,S,S,I,I,I,U,U,U",
-          "U,H,H,VET,H,H,S,CAP,S,S,I,IRON,I,U,U,U",
-          "U,H,H,H,H,S,S,S,S,I,I,I,U,U,U,U",
-          "U,U,U,U,U,U,U,U,U,U,U,U,U,U,U,U",
-          "SM,ST,ST,ST,ST,W,W,W,W,W,ST,FR,FR,FR,LB,FR",
-          "ST,SM,ST,ST,ST,W,F,W,W,F,ST,FR,LB,FR,FR,FR",
-          "ST,ST,SM,ST,W,W,W,G,G,W,W,FR,FR,FR,FR,FR",
-          "SM,ST,ST,ST,W,W,W,G,G,W,W,FR,LB,FR,FR,FR",
-          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,FR,LB,FR",
-          "ST,ST,SM,ST,W,W,W,W,W,W,W,W,W,FR,FR,FR",
-          "SM,ST,ST,W,W,W,W,W,W,W,W,W,W,W,FR,FR",
-          "ST,ST,W,W,W,W,W,W,W,W,W,W,W,W,W,W"
+        fills: [
+          // Top utility background
+          [1, 1, 24, 6, "util", ""],
+          // Bottom resource zones
+          [1, 7, 7, 10, "stone", "S"],
+          [8, 7, 9, 10, "wheat", "W"],
+          [17, 7, 6, 10, "wood", "WD"],
+          [23, 7, 2, 10, "ctile", "CR"]
+        ],
+        blocks: [
+          // Aura clusters (Top)
+          [3, 1, 5, 5, "house", "Houses"],
+          [5, 3, 2, 2, "vet", "Vet Hut"],
+          [9, 1, 6, 5, "stat", "Stat Bldgs"],
+          [11, 3, 2, 2, "cap", "Cap Qtr"],
+          [16, 1, 5, 5, "inf", "Infinite"],
+          [18, 3, 2, 2, "iron", "Iron Fort"],
+          [1, 1, 2, 2, "util", "Market"],
+          [22, 1, 2, 2, "util", "DLC"],
+
+          // Left wing: Stone Mines (2x2)
+          [2, 8, 2, 2, "smine", "Stone Mine"],
+          [5, 8, 2, 2, "smine", "Stone Mine"],
+          [2, 11, 2, 2, "smine", "Stone Mine"],
+          [5, 11, 2, 2, "smine", "Stone Mine"],
+          [2, 14, 2, 2, "smine", "Stone Mine"],
+          [5, 14, 2, 2, "smine", "Stone Mine"],
+
+          // Center: Farms (2x2) + 1 Gold Mine (2x2)
+          [9, 9, 2, 2, "farm", "Farm"],
+          [14, 9, 2, 2, "farm", "Farm"],
+          [11, 11, 2, 2, "gold", "Gold Mine"],
+          [9, 14, 2, 2, "farm", "Farm"],
+          [14, 14, 2, 2, "farm", "Farm"],
+
+          // Right wing: Lumberyards (2x2) + DLC Crystal (2x2)
+          [18, 8, 2, 2, "lumber", "Lumber"],
+          [18, 12, 2, 2, "lumber", "Lumber"],
+          [21, 10, 2, 2, "lumber", "Lumber"],
+          [23, 8, 2, 2, "crystal", "Crystal"],
+          [23, 13, 2, 2, "crystal", "Crystal"]
         ]
       },
       current: {
+        bgDefault: "empty",
         notes: `
-          <h4 style="margin:0 0 6px;">Nhận xét trên layout hiện tại của bạn:</h4>
+          <h4>Đối chiếu với ảnh chụp hiện tại của bạn:</h4>
           <ul>
-            <li><strong>Điểm tốt:</strong> Đặt toàn bộ nhà Aura/Stat ở nửa trên và dồn tài nguyên xuống nửa dưới là hoàn toàn đúng hướng cho cách phóng từ mép dưới lên.</li>
-            <li><strong>Vấn đề 1 (Ô trống):</strong> Khu Lúa mì giữa-trái có nhiều ô đất trống xen kẽ, làm giảm sản lượng mỗi lượt phóng từ dưới lên.</li>
-            <li><strong>Vấn đề 2 (Dư Gỗ, thiếu cân đối Wheat/Stone):</strong> Khối Rừng giữa-phải chiếm diện tích rất lớn (4 Lumberyards) trong khi Wheat bị chia lẻ và rải viền mỏng.</li>
-            <li><strong>Vấn đề 3 (Đặt thưa):</strong> Cụm Đá bên trái và cụm xanh bên phải đặt cách 1 ô hợp cho Passive, nhưng có thể nén gọn hơn ở mép ngoài để nhường luồng bắn chính ở giữa.</li>
+            <li><strong>Nửa trên (Hàng 1–6):</strong> Toàn bộ nhà chính, nhà stat, Circus Tent... đã nằm gọn phía trên.</li>
+            <li><strong>Góc dưới-trái:</strong> 6 <strong>Stone Mines (2×2)</strong> xếp 2×3 rất ngay ngắn, xung quanh là đá 1×1.</li>
+            <li><strong>Giữa-trái:</strong> Khu <strong>Wheat</strong> có 1 <strong>Farm (2×2)</strong> nhưng xen kẽ nhiều <strong>ô trống (trống đen)</strong>.</li>
+            <li><strong>Giữa-dưới:</strong> 6 mỏ tối màu (2×2) xếp 2×3, bao quanh bởi lúa mì.</li>
+            <li><strong>Giữa-phải:</strong> Khối <strong>Forest</strong> rất lớn với 4 <strong>Lumberyards (2×2)</strong> bên trong, viền ngoài là 1 hàng lúa mì.</li>
+            <li><strong>Mép phải:</strong> 5 công trình xanh (2×2) chia cụm trên/dưới + 1 cụm rừng nhỏ.</li>
           </ul>
         `,
-        rows: [
-          "U,U,H,H,H,S,S,S,CAP,S,I,I,U,U,U,U",
-          "U,H,VET,H,H,S,S,S,S,I,IRON,I,U,U,U,U",
-          "U,H,H,H,U,U,U,U,U,U,U,U,U,U,U,U",
-          "U,U,U,U,U,U,U,U,U,U,U,U,U,U,U,U",
-          "ST,SM,ST,W,W,E,W,U,W,W,W,W,W,W,W,W",
-          "ST,ST,ST,W,F,W,E,W,SM,ST,SM,ST,SM,FR,FR,FR",
-          "SM,ST,SM,W,E,W,W,W,ST,ST,ST,ST,ST,FR,LB,FR",
-          "ST,ST,ST,W,W,E,G,G,FR,FR,FR,FR,FR,FR,FR,FR",
-          "SM,ST,SM,W,F,W,G,G,FR,LB,FR,FR,LB,FR,ST,SM",
-          "ST,ST,ST,W,W,W,G,G,FR,FR,FR,FR,FR,FR,ST,ST",
-          "SM,ST,SM,W,E,W,G,G,FR,FR,LB,FR,LB,FR,SM,ST",
-          "ST,ST,ST,W,W,W,G,G,FR,FR,FR,FR,FR,FR,W,W"
+        fills: [
+          [1, 1, 24, 6, "util", ""],
+          [1, 7, 6, 10, "stone", "S"],
+          [7, 7, 7, 10, "wheat", "W"],
+          [14, 10, 8, 7, "wood", "WD"],
+          [14, 7, 8, 3, "ctile", "CR"],
+          [22, 7, 3, 10, "ctile", "CR"]
+        ],
+        blocks: [
+          // Top rough representation
+          [4, 2, 2, 2, "vet", "Vet Hut"],
+          [11, 2, 2, 2, "cap", "Cap Qtr"],
+          [18, 2, 2, 2, "iron", "Iron Fort"],
+
+          // Left: 6 Stone Mines (2x2)
+          [1, 8, 2, 2, "smine", "Stone"],
+          [4, 8, 2, 2, "smine", "Stone"],
+          [1, 11, 2, 2, "smine", "Stone"],
+          [4, 11, 2, 2, "smine", "Stone"],
+          [1, 14, 2, 2, "smine", "Stone"],
+          [4, 14, 2, 2, "smine", "Stone"],
+
+          // Dead spaces in wheat area
+          [8, 8, 2, 1, "empty", "Trống"],
+          [7, 11, 2, 2, "empty", "Trống"],
+          [9, 13, 1, 2, "empty", "Trống"],
+
+          // Farm + 6 center mines
+          [7, 9, 2, 2, "farm", "Farm"],
+          [10, 11, 2, 2, "gold", "Mine"],
+          [12, 11, 2, 2, "gold", "Mine"],
+          [10, 13, 2, 2, "gold", "Mine"],
+          [12, 13, 2, 2, "gold", "Mine"],
+          [10, 15, 2, 2, "gold", "Mine"],
+          [12, 15, 2, 2, "gold", "Mine"],
+
+          // Giant Forest + 4 Lumberyards
+          [15, 11, 2, 2, "lumber", "Lumber"],
+          [19, 11, 2, 2, "lumber", "Lumber"],
+          [15, 14, 2, 2, "lumber", "Lumber"],
+          [19, 14, 2, 2, "lumber", "Lumber"],
+
+          // Right side green/crystal buildings
+          [15, 7, 2, 2, "crystal", "Green"],
+          [18, 7, 2, 2, "crystal", "Green"],
+          [21, 7, 2, 2, "crystal", "Green"],
+          [21, 13, 2, 2, "crystal", "Green"],
+          [23, 13, 2, 2, "crystal", "Green"]
         ]
       }
-    };
-
-    const LABELS = {
-      E: { cls: "empty", text: "" },
-      VET: { cls: "vet", text: "VET" },
-      H: { cls: "house", text: "H" },
-      CAP: { cls: "cap", text: "CAP" },
-      S: { cls: "stat", text: "ST" },
-      IRON: { cls: "iron", text: "IRN" },
-      I: { cls: "inf", text: "INF" },
-      U: { cls: "util", text: "U" },
-      W: { cls: "wheat", text: "W" },
-      F: { cls: "farm", text: "FM" },
-      FR: { cls: "wood", text: "WD" },
-      LB: { cls: "lumber", text: "LM" },
-      ST: { cls: "stone", text: "S" },
-      SM: { cls: "smine", text: "SM" },
-      G: { cls: "gold", text: "G" }
     };
 
     function renderMode(modeKey) {
@@ -286,16 +322,52 @@
       const mode = MODES[modeKey];
       document.getElementById("notes").innerHTML = mode.notes;
 
-      mode.rows.forEach((rowStr) => {
-        const tokens = rowStr.split(",");
-        for (let i = 0; i < tokens.length; i++) {
-          const info = LABELS[tokens[i]] || LABELS.E;
-          const div = document.createElement("div");
-          div.className = `cell ${info.cls}`;
-          div.textContent = info.text;
-          mapEl.appendChild(div);
+      // Build 24x16 cell matrix first so 1x1 background tiles never overlap 2x2 blocks
+      const grid = Array.from({ length: ROWS }, () =>
+        Array.from({ length: COLS }, () => ({ cls: mode.bgDefault, text: "" }))
+      );
+
+      mode.fills.forEach(([cx, cy, w, h, cls, text]) => {
+        for (let r = cy - 1; r < cy - 1 + h; r++) {
+          for (let c = cx - 1; c < cx - 1 + w; c++) {
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+              grid[r][c] = { cls, text };
+            }
+          }
         }
       });
+
+      const occupied = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+
+      // Place explicit blocks (2x2 or multi-tile)
+      mode.blocks.forEach(([cx, cy, w, h, cls, label]) => {
+        for (let r = cy - 1; r < cy - 1 + h; r++) {
+          for (let c = cx - 1; c < cx - 1 + w; c++) {
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+              occupied[r][c] = true;
+            }
+          }
+        }
+        const div = document.createElement("div");
+        div.className = `block ${w === 2 && h === 2 ? "b2x2" : ""} ${cls}`;
+        div.style.gridColumn = `${cx} / span ${w}`;
+        div.style.gridRow = `${cy} / span ${h}`;
+        div.textContent = label;
+        mapEl.appendChild(div);
+      });
+
+      // Fill remaining 1x1 cells
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (occupied[r][c]) continue;
+          const div = document.createElement("div");
+          div.className = `block ${grid[r][c].cls}`;
+          div.style.gridColumn = `${c + 1} / span 1`;
+          div.style.gridRow = `${r + 1} / span 1`;
+          div.textContent = grid[r][c].text;
+          mapEl.appendChild(div);
+        }
+      }
     }
 
     renderMode("optimized");
