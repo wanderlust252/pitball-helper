@@ -152,8 +152,8 @@
 </head>
 <body>
   <div class="container">
-    <h1>BALL x PIT — Sơ đồ Layout chuẩn bán kính 2 ô (Khoảng cách 4 ô)</h1>
-    <p class="subtitle">Mỗi công trình thu hoạch <strong>2×2</strong> phủ thêm <strong>2 ô mọi phía</strong> (vùng <strong>6×6</strong> = 32 ô tài nguyên). Đặt cách nhau <strong>4 ô</strong> = 0% chồng lấn.</p>
+    <h1>BALL x PIT — Sơ đồ Layout chuẩn bán kính từng loại mỏ</h1>
+    <p class="subtitle"><strong>Stone Mine:</strong> bán kính <strong>1 ô</strong> (vùng 4×4, cách nhau <strong>2 ô</strong>). <strong>Lumberyard &amp; Farm:</strong> bán kính <strong>2 ô</strong> (vùng 6×6, cách nhau <strong>4 ô</strong>). Phóng từ <strong>mép dưới lên</strong>.</p>
 
     <div class="controls">
       <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án đề xuất (Chuẩn 4-tile spacing)</button>
@@ -194,16 +194,16 @@
         bgDefault: "empty",
         notes: `
           <ul>
-            <li><strong>Giữ nguyên cụm Rừng 12×12 siêu chuẩn của bạn:</strong> 3 <em>Lumberyards</em> + 1 <em>Wood House</em> (xanh lá) đặt cách nhau đúng <strong>4 ô rừng</strong> (mỗi nhà phủ 6×6 = 32 ô, 0% overlap).</li>
-            <li><strong>Giãn cụm Stone Mines ra chuẩn 4 ô:</strong> Thay vì đặt cách 2 ô như hiện tại (bị overlap), giãn các <em>Stone Mines</em> ra cách nhau <strong>4 ô đá</strong> để mỗi mỏ ăn trọn 32 ô đá.</li>
+            <li><strong>Giữ nguyên cụm 6 Stone Mines (góc dưới-trái) của bạn:</strong> Vì <em>Stone Mine</em> có bán kính <strong>1 ô</strong> (phủ 4×4 = 12 ô đá), xếp 2×3 với khoảng cách <strong>2 ô đá</strong> ở giữa và <strong>1 ô</strong> ở viền ngoài là <strong>100% tối ưu</strong> (không sót ô nào). Có thể mở rộng thêm 2 Stone Mines nếu dẹp khu Crystal thừa.</li>
+            <li><strong>Giữ nguyên cụm Rừng 12×12 của bạn:</strong> 3 <em>Lumberyards</em> + 1 <em>Wood House</em> cách nhau <strong>4 ô rừng</strong> (bán kính 2 ô) = <strong>100% tối ưu</strong>.</li>
             <li><strong>Lấp kín khu Wheat &amp; đặt Farm chuẩn 4 ô:</strong> Lấp hết ô trống chết ở khu giữa-trái, đặt <em>Farm</em> + <em>Wheat House</em> cách nhau <strong>4 ô lúa mì</strong> để đạt tỷ lệ NG++ (~40% Wheat : 33% Wood : 26% Stone).</li>
-            <li><strong>Dọn khu Crystal thừa:</strong> Sau khi đã max công trình DLC, dẹp 5 cụm Crystal bên phải để lấy đất mở rộng Stone/Wheat.</li>
+            <li><strong>Dọn khu Crystal thừa:</strong> Sau khi đã max công trình DLC, dẹp 5 cụm Crystal bên phải để nhường chỗ cho Stone/Wheat.</li>
           </ul>
         `,
         fills: [
           [1, 1, 28, 6, "util", ""],
-          [1, 7, 10, 12, "stone", "S"],
-          [11, 7, 6, 12, "wheat", "W"],
+          [1, 7, 8, 12, "stone", "S"],
+          [9, 7, 8, 12, "wheat", "W"],
           [17, 7, 12, 12, "wood", "WD"]
         ],
         blocks: [
@@ -217,15 +217,17 @@
           [1, 1, 2, 2, "util", "Market"],
           [26, 1, 2, 2, "util", "DLC"],
 
-          // Left: Stone Mines spaced 4 tiles apart (2-tile margin outside, 4-tile gap inside)
-          [3, 9, 2, 2, "smine", "Stone"],
-          [9, 9, 2, 2, "smine", "Stone"],
-          [3, 15, 2, 2, "smine", "Stone"],
-          [9, 15, 2, 2, "smine", "Stone"],
+          // Left: Stone Mines with 1-tile outer margin & 2-tile gap (1-tile radius = 0% overlap!)
+          [2, 8, 2, 2, "smine", "Stone"],
+          [6, 8, 2, 2, "smine", "Stone"],
+          [2, 12, 2, 2, "smine", "Stone"],
+          [6, 12, 2, 2, "smine", "Stone"],
+          [2, 16, 2, 2, "smine", "Stone"],
+          [6, 16, 2, 2, "smine", "Stone"],
 
-          // Center: Farms + Wheat House spaced 4 tiles apart
-          [13, 9, 2, 2, "farm", "Farm"],
-          [13, 15, 2, 2, "whouse", "W.House"],
+          // Center: Farms + Wheat House spaced 4 tiles apart (2-tile radius)
+          [11, 9, 2, 2, "farm", "Farm"],
+          [11, 15, 2, 2, "whouse", "W.House"],
 
           // Right: Exact 12x12 Forest block (3 Lumber + 1 Wood House, 4-tile gap)
           [19, 9, 2, 2, "lumber", "Lumber"],

@@ -10,9 +10,9 @@
 - **Tương tác ô tài nguyên:**
   - **Wheat (Lúa mì):** Nhân vật đi xuyên qua mượt, ít mất đà -> lý tưởng đặt ở hàng đầu/lối vào phía dưới hoặc làm đường dẫn.
   - **Forest (Gỗ) & Stone (Đá):** Là vật cản làm bóng dội lại (trừ khi nhân vật có trait *Wood Piercing* hoặc *Stone Piercing*).
-  - **Passive Production & Bán kính thu hoạch:** *Farm*, *Lumberyard*, *Stone Mine* (kích thước **2×2**) khi gắn công nhân sẽ tự động thu hoạch các ô tài nguyên nằm trong bán kính **mở rộng thêm 2 ô ra mọi phía (kể cả đường chéo)** tính từ viền công trình.
-    - Cụ thể: 1 công trình **2×2** phủ vùng **6×6** (= **32 ô tài nguyên** xung quanh).
-    - Để 2 công trình cùng loại không bị chồng lấn (0% overlap), khoảng cách giữa mép 2 công trình là **4 ô tài nguyên** (mỗi bên phủ 2 ô).
+  - **Passive Production & Bán kính thu hoạch:**
+    - **Lumberyard & Farm (2×2):** Thu hoạch trong bán kính **2 ô ra mọi phía** (vùng phủ **6×6** = **32 ô tài nguyên**). Đặt cách nhau **4 ô** = 0% chồng lấn.
+    - **Stone Mine (2×2):** Bán kính thu hoạch chỉ là **1 ô liền kề ra mọi phía** (vùng phủ **4×4** = **12 ô đá** xung quanh). Đặt cách nhau **2 ô đá** (mỗi mỏ ăn 1 ô) = 0% chồng lấn.
     - Ô tài nguyên chỉ cần **chạm/nằm trong vùng phủ** là được thu tự động. Kết hợp **Market** để quy đổi tài nguyên dư.
 - **Kinh tế Endgame (NG+ / NG++):**
   - Gold tích lũy rất nhanh nên không còn là nút thắt chính ở NG++.
