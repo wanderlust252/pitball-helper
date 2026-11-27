@@ -32,6 +32,6 @@
 ## 3. DLC "Risen Ballbylon" (11/2026)
 
 - **Bối cảnh & Tiến trình:** Đảo ngược hướng leo tháp (đi LÊN vào tàn tích thành phố bay *Risen Ballbylon* qua 4 chiến trường mới, >40 kẻ địch mới).
-- **Tài nguyên mới:** **Crystals** — dùng để xây và vận hành các công trình DLC cấp cao trong thị trấn.
+- **Tài nguyên mới:** **Crystals** — chỉ dùng để xây và nâng max các công trình/nhà nhân vật mới của DLC. **Lưu ý quan trọng (tình trạng hiện tại):** Khi đã xây & nâng max toàn bộ công trình DLC, **Crystals hiện chưa có endless sink, chưa bán được ở Market và không dùng cho infinite upgrades**, nên trở nên vô dụng; người chơi endgame thường **dẹp bỏ** khu Crystal sau khi max nhà DLC để lấy chỗ cho **Wheat / Wood / Stone**.
 - **Công trình mới (20 công trình):** Nổi bật gồm *Crystal Monolith*, *Floating Fortress*, *Fission Chamber*, *Soup Kitchen*, *Circus Tent*, v.v.
 - **Nội dung khác:** 8 nhân vật mới (*The Sentinel*, *The Wallbreaker / Stonewaller*, *The Right Hand Man*...), 24 bóng mới (*Beast Ball, Kaiju Ball, Misfortune Ball, Hedgehog Ball...*), 45 passive mới (*Lucky Coin, Eldritch Gauntlet, Vampire's Kiss, Volatile Explosive, Relentless Whip...*).
