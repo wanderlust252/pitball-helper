@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BALL x PIT — Sơ đồ Layout NG++ / DLC NG+</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181c26;
+      --border: #2b3245;
+      --text: #e6edf3;
+      --muted: #9aa4b2;
+      --wheat: #d9a441;
+      --wood: #3c6e47;
+      --stone: #8b949e;
+      --gold: #f2c94c;
+      --aura-vet: #58a6ff;
+      --aura-cap: #bc8cff;
+      --aura-iron: #ff7b72;
+      --empty: #13161f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .subtitle { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+    }
+
+    .grid-wrap {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .grid-wrap { grid-template-columns: 1fr; }
+    }
+
+    .board-card, .info-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    /* 16x12 Town Map */
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 3px;
+      background: #0b0d12;
+      padding: 8px;
+      border-radius: 10px;
+      border: 2px solid #30363d;
+      position: relative;
+    }
+    .cell {
+      aspect-ratio: 1;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #0d1117;
+      user-select: none;
+      position: relative;
+    }
+    .cell.empty { background: var(--empty); color: #3d4451; border: 1px dashed #222733; }
+    .cell.vet { background: var(--aura-vet); color: #fff; box-shadow: 0 0 0 2px rgba(88,166,255,0.45); }
+    .cell.house { background: #93c5fd; }
+    .cell.cap { background: var(--aura-cap); color: #fff; box-shadow: 0 0 0 2px rgba(188,140,255,0.45); }
+    .cell.stat { background: #d8b4fe; }
+    .cell.iron { background: var(--aura-iron); color: #fff; }
+    .cell.inf { background: #fca5a5; }
+    .cell.util { background: #475569; color: #e2e8f0; }
+    .cell.wheat { background: var(--wheat); }
+    .cell.farm { background: #b45309; color: #fff; }
+    .cell.wood { background: var(--wood); color: #e2e8f0; }
+    .cell.lumber { background: #14532d; color: #bbf7d0; border: 1px solid #4ade80; }
+    .cell.stone { background: var(--stone); }
+    .cell.smine { background: #4b5563; color: #f9fafb; border: 1px solid #d1d5db; }
+    .cell.gold { background: var(--gold); border: 1px solid #fef08a; }
+    .cell.launch { background: #ef4444; color: #fff; grid-column: span 2; aspect-ratio: auto; padding: 4px 0; }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+      font-size: 12px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+
+    .ratio-bar {
+      display: flex;
+      height: 16px;
+      border-radius: 8px;
+      overflow: hidden;
+      margin: 10px 0 6px;
+      border: 1px solid var(--border);
+    }
+    .r-wheat { width: 40%; background: var(--wheat); }
+    .r-wood { width: 33%; background: var(--wood); }
+    .r-stone { width: 27%; background: var(--stone); }
+
+    ul { padding-left: 18px; margin: 8px 0; }
+    li { margin-bottom: 6px; font-size: 13.5px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #232938;
+      color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>BALL x PIT — Sơ đồ Layout NG++ &amp; DLC NG+</h1>
+    <p class="subtitle">Tổng hợp theo meta cộng đồng (Steam Guides / r/BallxPit) đối chiếu với ảnh thị trấn hiện tại của bạn.</p>
+
+    <div class="controls">
+      <button id="btn-opt" class="active" onclick="renderMode('optimized')">Phương án tối ưu (NG++ Endgame)</button>
+      <button id="btn-cur" onclick="renderMode('current')">Mô phỏng Layout hiện tại của bạn</button>
+    </div>
+
+    <div class="grid-wrap">
+      <div class="board-card">
+        <div id="map" class="map-grid"></div>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch" style="background:var(--aura-vet)"></span>Veteran's Hut (XP Aura)</div>
+          <div class="legend-item"><span class="swatch" style="background:#93c5fd"></span>Houses (trong vòng XP)</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--aura-cap)"></span>Captain's Quarters</div>
+          <div class="legend-item"><span class="swatch" style="background:#d8b4fe"></span>Stat Buildings</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--aura-iron)"></span>Iron Fortress + Infinite</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--wheat)"></span>Wheat / Farm (40%)</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--wood)"></span>Forest / Lumber (33%)</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--stone)"></span>Stone / Stone Mine (26%)</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--gold)"></span>Gold Mine (nếu còn cần)</div>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3 style="margin-top:0">Nguyên tắc từ cộng đồng (NG++ Meta)</h3>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">
+          Ở NG++, Vàng (Gold) thường đã dư hàng triệu; nút thắt thực sự là <strong>Wheat / Wood / Stone</strong> để nuôi các nhà tăng chỉ số vô hạn (Hospital, Capitolium, Grand Museum...).
+        </p>
+        <div class="badge">Tỷ lệ tiêu thụ chuẩn cộng đồng</div>
+        <div class="ratio-bar">
+          <div class="r-wheat" title="Wheat ~40%"></div>
+          <div class="r-wood" title="Wood ~33%"></div>
+          <div class="r-stone" title="Stone ~26%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:14px;">
+          <span>Wheat ~40%</span>
+          <span>Wood ~33%</span>
+          <span>Stone ~26%</span>
+        </div>
+
+        <div id="notes"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MODES = {
+      optimized: {
+        notes: `
+          <h4 style="margin:0 0 6px;">Điểm cải thiện so với ảnh hiện tại:</h4>
+          <ul>
+            <li><strong>Nửa trên (Aura Overlap):</strong> Chia làm 3 cụm rõ ràng: <em>Houses</em> bọc quanh <strong>Veteran's Hut</strong>; <em>Stat Buildings</em> bọc quanh <strong>Captain's Quarters</strong>; các nhà tăng vô hạn (Infinite Stat) đặt quanh <strong>Iron Fortress</strong>.</li>
+            <li><strong>Lúa mì (Wheat) lên phía trước / lấp kín lỗ hổng:</strong> Bóng đi xuyên qua lúa mì rất mượt để lấy đà, đồng thời giữ tỷ lệ ~40% Wheat.</li>
+            <li><strong>Hành lang hẹp (Corridor) + Cân bằng Đá/Gỗ:</strong> Thu gọn khối rừng quá lớn bên phải để tăng tỷ lệ <strong>Stone (~26%)</strong> và loại bỏ các ô trống chết ở giữa-trái.</li>
+            <li><strong>Passive Wings ở 2 rìa:</strong> Đặt Farm, Lumberyard, Stone Mine có công nhân gác ở 2 bên cánh để thu tự động 100%, không cần phụ thuộc bóng nảy vào góc chết.</li>
+          </ul>
+        `,
+        // 16 cols x 12 rows
+        rows: [
+          "U,U,H,H,H,H,S,S,S,S,I,I,I,U,U,U",
+          "U,H,H,VET,H,H,S,CAP,S,S,I,IRON,I,U,U,U",
+          "U,H,H,H,H,S,S,S,S,I,I,I,U,U,U,U",
+          "U,U,U,U,U,U,U,L,L,U,U,U,U,U,U,U",
+          "SM,ST,ST,ST,W,W,W,W,W,W,W,W,FR,FR,FR,LB",
+          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,LB,FR,FR",
+          "ST,ST,SM,ST,W,W,W,G,G,W,W,W,FR,FR,FR,FR",
+          "SM,ST,ST,ST,W,W,W,G,G,W,W,W,FR,LB,FR,FR",
+          "ST,SM,ST,ST,W,F,W,W,W,F,W,W,FR,FR,FR,FR",
+          "ST,ST,SM,ST,ST,ST,W,W,W,W,ST,ST,FR,FR,LB,FR",
+          "SM,ST,ST,ST,ST,ST,ST,W,W,ST,ST,ST,ST,FR,FR,FR",
+          "ST,ST,SM,ST,ST,ST,ST,ST,ST,ST,ST,ST,ST,ST,FR,FR"
+        ]
+      },
+      current: {
+        notes: `
+          <h4 style="margin:0 0 6px;">Nhận xét trên layout hiện tại của bạn:</h4>
+          <ul>
+            <li><strong>Điểm tốt:</strong> Nửa trên đã tách riêng nhà/công trình buff; góc dưới-trái có 6 Stone Mines rất bài bản.</li>
+            <li><strong>Vấn đề 1 (Ô trống):</strong> Khu Lúa mì giữa-trái có nhiều ô đất trống xen kẽ, làm giảm sản lượng trên mỗi lượt lướt.</li>
+            <li><strong>Vấn đề 2 (Dư Gỗ, thiếu Đá/Lúa cân đối):</strong> Khối Rừng giữa-phải chiếm diện tích rất lớn (4 Lumberyards) trong khi Wheat bị chia lẻ và rải viền mỏng.</li>
+            <li><strong>Vấn đề 3 (Đặt thưa):</strong> Cụm Đá bên trái và cụm xanh bên phải đặt cách 1 ô phù hợp cho Passive, nhưng làm loãng đường bay nếu bạn thu hoạch chủ động.</li>
+          </ul>
+        `,
+        rows: [
+          "U,U,H,H,H,S,S,S,CAP,S,I,I,U,U,U,U",
+          "U,H,VET,H,H,S,S,S,S,I,IRON,I,U,U,U,U",
+          "U,H,H,H,U,U,U,U,U,U,U,U,U,U,U,U",
+          "U,U,U,U,U,U,L,L,U,U,U,U,U,U,U,U",
+          "ST,SM,ST,W,W,E,W,U,W,W,W,W,W,W,W,W",
+          "ST,ST,ST,W,F,W,E,W,SM,ST,SM,ST,SM,FR,FR,FR",
+          "SM,ST,SM,W,E,W,W,W,ST,ST,ST,ST,ST,FR,LB,FR",
+          "ST,ST,ST,W,W,E,G,G,FR,FR,FR,FR,FR,FR,FR,FR",
+          "SM,ST,SM,W,F,W,G,G,FR,LB,FR,FR,LB,FR,ST,SM",
+          "ST,ST,ST,W,W,W,G,G,FR,FR,FR,FR,FR,FR,ST,ST",
+          "SM,ST,SM,W,E,W,G,G,FR,FR,LB,FR,LB,FR,SM,ST",
+          "ST,ST,ST,W,W,W,G,G,FR,FR,FR,FR,FR,FR,W,W"
+        ]
+      }
+    };
+
+    const LABELS = {
+      E: { cls: "empty", text: "" },
+      VET: { cls: "vet", text: "VET" },
+      H: { cls: "house", text: "H" },
+      CAP: { cls: "cap", text: "CAP" },
+      S: { cls: "stat", text: "ST" },
+      IRON: { cls: "iron", text: "IRN" },
+      I: { cls: "inf", text: "INF" },
+      U: { cls: "util", text: "U" },
+      W: { cls: "wheat", text: "W" },
+      F: { cls: "farm", text: "FM" },
+      FR: { cls: "wood", text: "WD" },
+      LB: { cls: "lumber", text: "LM" },
+      ST: { cls: "stone", text: "S" },
+      SM: { cls: "smine", text: "SM" },
+      G: { cls: "gold", text: "G" },
+      L: { cls: "launch", text: "PHÓNG" }
+    };
+
+    function renderMode(modeKey) {
+      document.getElementById("btn-opt").classList.toggle("active", modeKey === "optimized");
+      document.getElementById("btn-cur").classList.toggle("active", modeKey === "current");
+
+      const mapEl = document.getElementById("map");
+      mapEl.innerHTML = "";
+      const mode = MODES[modeKey];
+      document.getElementById("notes").innerHTML = mode.notes;
+
+      mode.rows.forEach((rowStr) => {
+        const tokens = rowStr.split(",");
+        for (let i = 0; i < tokens.length; i++) {
+          const tok = tokens[i];
+          if (tok === "L" && tokens[i + 1] === "L") {
+            const div = document.createElement("div");
+            div.className = "cell launch";
+            div.textContent = "CỬA PHÓNG";
+            mapEl.appendChild(div);
+            i++;
+            continue;
+          }
+          const info = LABELS[tok] || LABELS.E;
+          const div = document.createElement("div");
+          div.className = `cell ${info.cls}`;
+          div.textContent = info.text;
+          mapEl.appendChild(div);
+        }
+      });
+    }
+
+    renderMode("optimized");
+  </script>
+</body>
+</html>
