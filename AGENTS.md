@@ -29,7 +29,7 @@ Khi người dùng yêu cầu các tác vụ liên quan đến file save hoặc 
 | **Đọc save / xem map / liệt kê công trình** | `python3 scripts/read_save.py [--map] [--buildings] [--filter <tên>] [--json <path>]` | Đọc `meta1.yankai` + `Assembly-CSharp.dll` |
 | **Sync save thực tế vào `layout-blueprint.html`** | `python3 scripts/read_save.py --sync-html` | Cập nhật mode `current`, sau đó chạy `verify_layout.py` |
 | **Reset lạm phát Market (`MarketResources`)** | `python3 scripts/reset_market.py` | Tự backup sang `meta1.yankai.bak`; thêm `--dry-run` để xem trước |
-| **Áp dụng layout tối ưu từ HTML vào save** | `python3 scripts/apply_layout.py --apply` | Mặc định (không `--apply`) chỉ dry-run/preview; **game phải đóng**; có `--restore <bak>` để khôi phục |
+| **Áp dụng layout tối ưu từ HTML vào save** | `python3 scripts/apply_layout.py --apply [--allow-missing]` | Mặc định (không `--apply`) chỉ dry-run/preview; **game phải đóng**; thêm `--allow-missing` để bỏ qua & giữ chỗ trống cho công trình còn thiếu trong save; có `--restore <bak>` để khôi phục |
 | **Kiểm tra hợp lệ `layout-blueprint.html`** | `python3 scripts/verify_layout.py` | Kiểm tra đặt chồng chéo, bỏ sót tài nguyên, overlap vùng phủ |
 
 > **Lưu ý Sandbox:** Các lệnh đọc/ghi `meta1.yankai` tại `/Users/bom/Library/Application Support/Kenny Sun/BALL x PIT/meta1.yankai` nằm ngoài workspace nên cần quyền truy cập ngoài sandbox (nếu chạy trong sandbox bị `PermissionError`, chạy lại với `BypassSandbox=true`).

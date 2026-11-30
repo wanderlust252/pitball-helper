@@ -24,7 +24,7 @@ from read_save import (  # noqa: E402
     parse_save,
     rotate_shape,
 )
-from verify_layout import HTML_PATH, extract_optimized_mode  # noqa: E402
+from verify_layout import HARVEST_RULES, HTML_PATH, extract_optimized_mode  # noqa: E402
 
 TITLE_RE = re.compile(r"^(.*?)\s*\(Lv\.(\d+),\s*rot=(\d+),\s*(\d+)x(\d+)")
 RESOURCE_CLASS_BY_NAME = {
@@ -125,7 +125,7 @@ def _rot_candidates(info: dict | None) -> list[tuple[int, int, int, list[tuple[i
     return [(r, *rotate_shape(info["base_w"], info["base_h"], info["base_cells"], r)) for r in range(4)]
 
 
-def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
+def compute_patches(save_path: Path, dll_path: Path, html_path: Path, allow_missing: bool = False):
     """Map every building and resource in meta1.yankai to a 0-overlap target (X, Y, Rotation).
 
     Note: layout-blueprint.html uses CSS Grid where row 1 is TOP and row 30 is BOTTOM (launcher),
@@ -158,7 +158,7 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
     # Parse optimized blocks; flip Y from CSS-Grid top-down (cy=1..30) to game bottom-up (by=0..29)
     parsed_blocks = []
     for blk in blocks:
-        cx, cy, w, h, _cls, _short, title = blk[:7]
+        cx, cy, w, h, cls, _short, title = blk[:7]
         m = TITLE_RE.match(title)
         if not m:
             raise ValueError(f"Cannot parse block title: {title!r}")
@@ -171,16 +171,20 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
             if len(blk) > 7 and isinstance(blk[7], list)
             else None
         )
-        parsed_blocks.append((dname, lvl, rot, tw, th, game_bx, game_by, sc, cy))
+        parsed_blocks.append((dname, lvl, rot, tw, th, game_bx, game_by, sc, cy, cls))
 
     # Match higher-level blocks first so levels align
     parsed_blocks.sort(key=lambda x: (-x[1], x[0]))
     harv_items = []
     urban_items = []
-    for dname, lvl, rot, tw, th, bx, by, sc, html_cy in parsed_blocks:
+    skipped_blocks = []
+    for dname, lvl, rot, tw, th, bx, by, sc, html_cy, cls in parsed_blocks:
         pool = save_by_name.get(dname)
         if not pool:
-            raise ValueError(f"No remaining save building for {dname!r}")
+            if not allow_missing:
+                raise ValueError(f"No remaining save building for {dname!r}")
+            skipped_blocks.append((dname, bx, by, tw, th, sc, html_cy, cls))
+            continue
         rb, name, info = pool.pop(0)
         # Auto-align rot with real game InnerGrid if flipped shape_cells matches a real rotation
         if info and sc:
@@ -190,7 +194,7 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
                     break
         rw, rh, cells = rotate_shape(info["base_w"], info["base_h"], info["base_cells"], rot) if info else (tw, th, [(0, 0)])
         entry = (rb, bx, by, rot, rw, rh, cells, info, dname)
-        if html_cy >= 13:
+        if cls in HARVEST_RULES or html_cy >= 13:
             harv_items.append(entry)
         else:
             urban_items.append(entry)
@@ -214,6 +218,14 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
             occ.add((bx + dx, by + dy))
             grid[by + dy][bx + dx] = "harv"
         patches.append((rb, bx, by, rot, rw, rh, dname))
+
+    # Reserve cells of skipped harvester-zone blocks so resources don't fill their empty slots
+    for dname, bx, by, tw, th, sc, html_cy, cls in skipped_blocks:
+        if cls in HARVEST_RULES or html_cy >= 13:
+            cells = sc if sc else [(dx, dy) for dx in range(tw) for dy in range(th)]
+            for dx, dy in cells:
+                occ.add((bx + dx, by + dy))
+                grid[by + dy][bx + dx] = "harv"
 
     # Place resources on remaining resource tiles (stone/wheat/wood), avoiding occ
     res_targets = {"stone": [], "wheat": [], "wood": [], "extra": []}
@@ -247,10 +259,25 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
             if grid[game_y][c] in ("stone", "wheat", "wood"):
                 forbidden.add((c, game_y))
 
-    # Place urban buildings in top half (game_y = 15..29), nearest to flipped optimized position, 0 overlaps
-    urban_items.sort(key=lambda x: (-len(x[6]), x[8]))
+    # Place urban buildings in top half (game_y = 15..29), preferring exact optimized position, 0 overlaps
     urban_occ = set(forbidden)
-    for rb, pref_x, pref_y, pref_rot, _rw, _rh, _cells, info, dname in urban_items:
+    fallback_urban = []
+    for rb, pref_x, pref_y, pref_rot, rw, rh, cells, info, dname in urban_items:
+        pts = [(pref_x + dx, pref_y + dy) for dx, dy in cells]
+        if (
+            0 <= pref_x
+            and pref_x + rw <= cols
+            and 15 <= pref_y
+            and pref_y + rh <= rows
+            and not any(pt in urban_occ for pt in pts)
+        ):
+            urban_occ.update(pts)
+            patches.append((rb, pref_x, pref_y, pref_rot, rw, rh, dname))
+        else:
+            fallback_urban.append((rb, pref_x, pref_y, pref_rot, rw, rh, cells, info, dname))
+
+    fallback_urban.sort(key=lambda x: (-len(x[6]), x[8]))
+    for rb, pref_x, pref_y, pref_rot, _rw, _rh, _cells, info, dname in fallback_urban:
         rots = _rot_candidates(info)
         best = None
         best_score = 10**9
@@ -270,7 +297,7 @@ def compute_patches(save_path: Path, dll_path: Path, html_path: Path):
         urban_occ.update(pts)
         patches.append((rb, x, y, r, rw, rh, dname))
 
-    return data, patches
+    return data, patches, skipped_blocks
 
 
 def apply_patches(data: bytes, patches: list) -> bytes:
@@ -291,6 +318,7 @@ def main():
     parser.add_argument("--dll", type=Path, default=DEFAULT_DLL)
     parser.add_argument("--html", type=Path, default=HTML_PATH)
     parser.add_argument("--apply", action="store_true", help="Backup and write patched meta1.yankai (game must be closed)")
+    parser.add_argument("--allow-missing", action="store_true", help="Skip optimized blocks missing from save and reserve their slots")
     parser.add_argument("--restore", type=Path, help="Restore meta1.yankai from the given backup file")
     args = parser.parse_args()
 
@@ -306,9 +334,15 @@ def main():
         print(f"Restored {args.save} from {args.restore}")
         return 0
 
-    data, patches = compute_patches(args.save, args.dll, args.html)
+    data, patches, skipped_blocks = compute_patches(
+        args.save, args.dll, args.html, allow_missing=args.allow_missing
+    )
     patched = apply_patches(data, patches)
     print(f"Prepared {len(patches)} in-place patches (buildings + resources). Byte length unchanged: {len(data)} -> {len(patched)}")
+    if skipped_blocks:
+        print(f"Skipped {len(skipped_blocks)} missing building(s) (reserved empty slots):")
+        for dname, bx, by, tw, th, _sc, html_cy, _cls in skipped_blocks:
+            print(f"  - {dname} ({tw}x{th}) at game=(x={bx}, y={by}), html=(cx={bx+1}, cy={html_cy})")
 
     if not args.apply:
         print("DRY-RUN complete. Re-run with --apply (after closing BALL x PIT) to backup and write meta1.yankai.")
