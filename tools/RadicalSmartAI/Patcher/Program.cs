@@ -143,6 +143,35 @@ resolver.AddSearchDirectory(ManagedDir);
 
 using var aiAsm = AssemblyDefinition.ReadAssembly(installedAiDll, new ReaderParameters { AssemblyResolver = resolver });
 
+// ABI guard: verify every method/field referenced by SmartRadicalAI.dll resolves against Managed/
+// (catches Unity-stripped mscorlib/UnityEngine APIs like File.ReadAllLines before launch!)
+var unresolvedRefs = new List<string>();
+foreach (var t in aiAsm.MainModule.Types)
+{
+    foreach (var m in t.Methods)
+    {
+        if (!m.HasBody) continue;
+        foreach (var ins in m.Body.Instructions)
+        {
+            if (ins.Operand is MethodReference mr && mr.Resolve() == null)
+            {
+                unresolvedRefs.Add($"{t.Name}.{m.Name} -> METHOD {mr.FullName}");
+            }
+            else if (ins.Operand is FieldReference fr && fr.Resolve() == null)
+            {
+                unresolvedRefs.Add($"{t.Name}.{m.Name} -> FIELD {fr.FullName}");
+            }
+        }
+    }
+}
+if (unresolvedRefs.Count > 0)
+{
+    throw new InvalidOperationException(
+        $"SmartRadicalAI.dll references {unresolvedRefs.Count} stripped/missing member(s) in Managed/:\n  " +
+        string.Join("\n  ", unresolvedRefs.Distinct()));
+}
+Console.WriteLine("ABI check passed: 0 unresolved method/field references in SmartRadicalAI.dll");
+
 var brainType = aiAsm.MainModule.GetType("SmartRadicalAI.RadicalBrain")
     ?? throw new InvalidOperationException("SmartRadicalAI.RadicalBrain not found");
 var brainPickMethod = brainType.Methods.First(m => m.Name == "PickBestAimDir" && m.Parameters.Count == 3);
@@ -150,6 +179,8 @@ var brainPickMethod = brainType.Methods.First(m => m.Name == "PickBestAimDir" &&
 var pickerType = aiAsm.MainModule.GetType("SmartRadicalAI.ItemPicker")
     ?? throw new InvalidOperationException("SmartRadicalAI.ItemPicker not found");
 var itemPickMethod = pickerType.Methods.First(m => m.Name == "ChooseBestUpgradeIndex" && m.Parameters.Count == 2);
+var chooseEvoBtnMethod = pickerType.Methods.First(m => m.Name == "ChooseBestEvoBtn" && m.Parameters.Count == 1);
+var scoreHeroComboMethod = pickerType.Methods.First(m => m.Name == "ScoreHeroCombo" && m.Parameters.Count == 3);
 
 var namePatchType = aiAsm.MainModule.GetType("SmartRadicalAI.RadicalNamePatch")
     ?? throw new InvalidOperationException("SmartRadicalAI.RadicalNamePatch not found");
@@ -268,6 +299,52 @@ using (var gameAsm = AssemblyDefinition.ReadAssembly(backupPath, new ReaderParam
     EmitAfter(origOperand != null ? Instruction.Create(origOp, origOperand as dynamic) : il.Create(origOp));
 
     Console.WriteLine($"Patched {autopickerState.Name}.MoveNext -> ItemPicker.ChooseBestUpgradeIndex");
+
+    // Patch 8: LevelUpUI.<_RunAutopicker>d__*.MoveNext (kGotFuser -> SelectEvo)
+    // Replace `ldfld EvoSelectBtns; ldc.i4.0; ldelem.ref` right before `call SelectEvo`
+    // with `call ItemPicker.ChooseBestEvoBtn(LevelUpUI); nop; nop;` (preserving all branch targets!)
+    var importedChooseEvoBtn = gameAsm.MainModule.ImportReference(chooseEvoBtnMethod);
+    int selectEvoIdx = -1;
+    for (int i = 3; i < instrs.Count; i++)
+    {
+        if ((instrs[i].OpCode == OpCodes.Call || instrs[i].OpCode == OpCodes.Callvirt)
+            && instrs[i].Operand is MethodReference mr
+            && mr.Name == "SelectEvo"
+            && instrs[i - 1].OpCode == OpCodes.Ldelem_Ref
+            && instrs[i - 2].OpCode == OpCodes.Ldc_I4_0
+            && instrs[i - 3].OpCode == OpCodes.Ldfld
+            && instrs[i - 3].Operand is FieldReference fr
+            && fr.Name == "EvoSelectBtns")
+        {
+            selectEvoIdx = i;
+            break;
+        }
+    }
+    if (selectEvoIdx < 3)
+    {
+        throw new InvalidOperationException("Could not locate EvoSelectBtns[0] -> SelectEvo pattern inside _RunAutopicker.MoveNext");
+    }
+    instrs[selectEvoIdx - 3].OpCode = OpCodes.Call;
+    instrs[selectEvoIdx - 3].Operand = importedChooseEvoBtn;
+    instrs[selectEvoIdx - 2].OpCode = OpCodes.Nop;
+    instrs[selectEvoIdx - 2].Operand = null;
+    instrs[selectEvoIdx - 1].OpCode = OpCodes.Nop;
+    instrs[selectEvoIdx - 1].Operand = null;
+    Console.WriteLine($"Patched {autopickerState.Name}.MoveNext (kGotFuser SelectEvo) -> ItemPicker.ChooseBestEvoBtn");
+
+    // Patch 9: LevelUpUI.GetComboScore(int, HeroCombo) -> ItemPicker.ScoreHeroCombo
+    var getComboScore = levelUpUi.Methods.First(m => m.Name == "GetComboScore" && m.Parameters.Count == 2);
+    var importedScoreCombo = gameAsm.MainModule.ImportReference(scoreHeroComboMethod);
+    getComboScore.Body.Variables.Clear();
+    getComboScore.Body.ExceptionHandlers.Clear();
+    var comboIl = getComboScore.Body.GetILProcessor();
+    getComboScore.Body.Instructions.Clear();
+    comboIl.Append(comboIl.Create(OpCodes.Ldarg_0));
+    comboIl.Append(comboIl.Create(OpCodes.Ldarg_1));
+    comboIl.Append(comboIl.Create(OpCodes.Ldarg_2));
+    comboIl.Append(comboIl.Create(OpCodes.Call, importedScoreCombo));
+    comboIl.Append(comboIl.Create(OpCodes.Ret));
+    Console.WriteLine("Patched LevelUpUI.GetComboScore -> ItemPicker.ScoreHeroCombo");
 
     // Patch 3: I2.Loc.LocalizationManager.TryGetTranslation -> append " Custom" to Radical's display name
     var locMgr = gameAsm.MainModule.GetType("I2.Loc.LocalizationManager")

@@ -7,7 +7,7 @@ public static class RadicalBrain
 {
     private const int MaxBounces = 32;
     private const float CostPerBounce = 0.02f;
-    private const float KillableVolleyRatio = 0.60f;
+    private const float KillableVolleyRatio = 0.35f;
     private static bool _loggedActive;
 
     public static Vector2 PickBestAimDir(Vector3 pos, Vector2 curAimDir, float curAimTheta)
@@ -21,7 +21,8 @@ public static class RadicalBrain
             }
 
             float volleyDmg = EstimateVolleyDamage();
-            float curScore = EvaluateShot(pos, curAimDir, volleyDmg);
+            float pierceWeight = ComputePierceWeight();
+            float curScore = EvaluateShot(pos, curAimDir, volleyDmg, pierceWeight);
             Vector2 bestDir = curAimDir;
             float bestScore = curScore;
 
@@ -35,7 +36,7 @@ public static class RadicalBrain
             {
                 float theta = Mathf.Lerp(minTheta, maxTheta, (float)i / steps);
                 Vector2 dir = new Vector2(Mathf.Cos(theta), Mathf.Sin(theta));
-                float s = EvaluateShot(pos, dir, volleyDmg);
+                float s = EvaluateShot(pos, dir, volleyDmg, pierceWeight);
                 if (s > bestScore)
                 {
                     bestScore = s;
@@ -43,7 +44,7 @@ public static class RadicalBrain
                 }
             }
 
-            // 2. Directly probe high-value targets (bosses, dynamite, killable threats, low-HP enemies)
+            // 2. Directly probe high-value targets (bosses + boss flanks for ricochet, dynamite, killable threats, low-HP enemies)
             var pieces = BattleSaveData.I.Pieces;
             float attackY = GridMgr.I.AttackY;
             for (int i = 0; i < pieces.Count; i++)
@@ -59,8 +60,9 @@ public static class RadicalBrain
                 }
 
                 float distToAttackY = Mathf.Abs(inst.Obj.transform.position.y - attackY);
+                bool isBoss = inst.Type.IsBoss();
                 bool killable = !IsTankEnemy(inst, volleyDmg);
-                bool highPriority = inst.Type.IsBoss()
+                bool highPriority = isBoss
                     || inst.Type.IsDynamite()
                     || (killable && distToAttackY < 7.5f)
                     || (inst.MaxHealth > 0 && (float)inst.CurHealth / inst.MaxHealth <= 0.45f)
@@ -71,20 +73,29 @@ public static class RadicalBrain
                     continue;
                 }
 
-                Vector2 dir = ((Vector2)(inst.Obj.transform.position - pos)).normalized;
-                if (dir.sqrMagnitude < 0.001f)
-                {
-                    continue;
-                }
+                Vector2 ePos = inst.Obj.transform.position;
+                ProbeTargetPoint(pos, ePos, volleyDmg, pierceWeight, anyDir, minTheta, maxTheta, ref bestScore, ref bestDir);
 
-                if (anyDir || IsAngleInRange(dir, minTheta, maxTheta))
+                // For Bosses: also probe left/right flanks so non-piercing balls discover high-value
+                // Boss-to-minion ricochet & wall-pinball angles instead of only shooting dead-center!
+                if (isBoss)
                 {
-                    float s = EvaluateShot(pos, dir, volleyDmg);
-                    if (s > bestScore)
+                    float halfW = 1.0f;
+                    try
                     {
-                        bestScore = s;
-                        bestDir = dir;
+                        var info = inst.GetInfo();
+                        if (info != null)
+                        {
+                            halfW = Mathf.Max(0.75f, info.GridWidth * 0.5f);
+                        }
                     }
+                    catch
+                    {
+                    }
+                    ProbeTargetPoint(pos, new Vector2(ePos.x - halfW * 0.55f, ePos.y), volleyDmg, pierceWeight, anyDir, minTheta, maxTheta, ref bestScore, ref bestDir);
+                    ProbeTargetPoint(pos, new Vector2(ePos.x + halfW * 0.55f, ePos.y), volleyDmg, pierceWeight, anyDir, minTheta, maxTheta, ref bestScore, ref bestDir);
+                    ProbeTargetPoint(pos, new Vector2(ePos.x - halfW * 0.90f, ePos.y), volleyDmg, pierceWeight, anyDir, minTheta, maxTheta, ref bestScore, ref bestDir);
+                    ProbeTargetPoint(pos, new Vector2(ePos.x + halfW * 0.90f, ePos.y), volleyDmg, pierceWeight, anyDir, minTheta, maxTheta, ref bestScore, ref bestDir);
                 }
             }
 
@@ -103,11 +114,39 @@ public static class RadicalBrain
         }
     }
 
+    private static void ProbeTargetPoint(
+        Vector3 shootPos,
+        Vector2 targetPoint,
+        float volleyDmg,
+        float pierceWeight,
+        bool anyDir,
+        float minTheta,
+        float maxTheta,
+        ref float bestScore,
+        ref Vector2 bestDir)
+    {
+        Vector2 dir = (targetPoint - (Vector2)shootPos).normalized;
+        if (dir.sqrMagnitude < 0.001f)
+        {
+            return;
+        }
+        if (anyDir || IsAngleInRange(dir, minTheta, maxTheta))
+        {
+            float s = EvaluateShot(shootPos, dir, volleyDmg, pierceWeight);
+            if (s > bestScore)
+            {
+                bestScore = s;
+                bestDir = dir;
+            }
+        }
+    }
+
     internal static float EvaluateBestPositionScore(Vector3 candPos, float volleyDmg)
     {
         bool anyDir = CharBattleInst.I.GetAimMode() == AimMode.kAnyDir;
         float minTheta = anyDir ? 0f : BallMgr.I.GetMinTheta();
         float maxTheta = anyDir ? (float)(Math.PI * 2.0) : BallMgr.I.GetMaxTheta();
+        float pierceWeight = ComputePierceWeight();
 
         float best = float.NegativeInfinity;
         const int probeSteps = 14;
@@ -115,13 +154,76 @@ public static class RadicalBrain
         {
             float theta = Mathf.Lerp(minTheta, maxTheta, (float)i / probeSteps);
             Vector2 dir = new Vector2(Mathf.Cos(theta), Mathf.Sin(theta));
-            float s = EvaluateShot(candPos, dir, volleyDmg);
+            float s = EvaluateShot(candPos, dir, volleyDmg, pierceWeight);
             if (s > best)
             {
                 best = s;
             }
         }
         return best;
+    }
+
+    /// <summary>
+    /// Computes [0..1] fraction of the player's current build that pierces through enemies
+    /// instead of bouncing off them (character props + passives + Ghost/Drill/Assassin balls).
+    /// </summary>
+    private static float ComputePierceWeight()
+    {
+        try
+        {
+            if (CharBattleInst.I != null
+                && (CharBattleInst.I.HasProp(CharProp.kNoEnemyBounce)
+                    || CharBattleInst.I.HasProp(CharProp.kPierceUntilWall)))
+            {
+                return 1f;
+            }
+
+            float weight = 0f;
+            var passives = BattleSaveData.I?.Passives;
+            if (passives != null)
+            {
+                for (int i = 0; i < passives.Count; i++)
+                {
+                    PassiveInst p = passives[i];
+                    if (p == null) continue;
+                    if (p.Type == PassiveType.kEtherealCloak || p.Type == PassiveType.kPhantomRegalia)
+                    {
+                        weight = Mathf.Max(weight, 0.85f);
+                    }
+                    else if (p.Type == PassiveType.kPiercingRounds || p.Type == PassiveType.kReachersDrill)
+                    {
+                        weight = Mathf.Max(weight, 0.45f);
+                    }
+                }
+            }
+
+            var heroes = BattleSaveData.I?.Heroes;
+            if (heroes != null && heroes.Count > 0)
+            {
+                int pierceCount = 0;
+                for (int i = 0; i < heroes.Count; i++)
+                {
+                    HeroInst h = heroes[i];
+                    if (h == null) continue;
+                    if (h.HasSpecial(BallSpecialType.kGhost)
+                        || h.HasSpecial(BallSpecialType.kAssassin)
+                        || h.HasSpecial(BallSpecialType.kDrill)
+                        || h.HasSpecial(BallSpecialType.kReaper)
+                        || h.HasSpecial(BallSpecialType.kBanshee))
+                    {
+                        pierceCount++;
+                    }
+                }
+                float ballRatio = (float)pierceCount / heroes.Count;
+                weight = Mathf.Max(weight, ballRatio);
+            }
+
+            return Mathf.Clamp01(weight);
+        }
+        catch
+        {
+            return 0f;
+        }
     }
 
     /// <summary>
@@ -148,11 +250,9 @@ public static class RadicalBrain
                     int lvl = h.Lvl;
                     float avg = 0.5f * (h.GetMinDamage(lvl) + h.GetMaxDamage(lvl));
                     HeroInfo info = h.GetInfo();
-                    if (info != null && info.IsMerged())
-                    {
-                        avg *= 1.4f;
-                    }
-                    totalDmg += avg;
+                    // Account for multi-bounce hits + AOE/status procs per volley (single-hit estimate undercounts real DPS by ~4x!)
+                    float bounceMult = (info != null && info.IsMerged()) ? 4.5f : 3.5f;
+                    totalDmg += avg * bounceMult;
                 }
             }
 
@@ -162,7 +262,7 @@ public static class RadicalBrain
                 totalFollowers = BallMgr.I.GetNumReadyFollowers() + BallMgr.I.GetNumActiveFollowers();
             }
             float avgFollowerDmg = 0.5f * (StatUtl.GetFollowerDamageMin() + StatUtl.GetFollowerDamageMax());
-            totalDmg += totalFollowers * avgFollowerDmg;
+            totalDmg += totalFollowers * avgFollowerDmg * 2.0f;
 
             if (CharBattleInst.I != null)
             {
@@ -216,12 +316,29 @@ public static class RadicalBrain
         return theta >= minTheta && theta <= maxTheta;
     }
 
-    private static float EvaluateShot(Vector3 shootPos, Vector2 aimDir, float volleyDmg)
+    private static float EvaluateShot(Vector3 shootPos, Vector2 aimDir, float volleyDmg, float pierceWeight)
+    {
+        if (pierceWeight <= 0.10f)
+        {
+            return EvaluateTrajectory(shootPos, aimDir, volleyDmg, pierceEnemies: false);
+        }
+        if (pierceWeight >= 0.90f)
+        {
+            return EvaluateTrajectory(shootPos, aimDir, volleyDmg, pierceEnemies: true);
+        }
+
+        float bounceScore = EvaluateTrajectory(shootPos, aimDir, volleyDmg, pierceEnemies: false);
+        float pierceScore = EvaluateTrajectory(shootPos, aimDir, volleyDmg, pierceEnemies: true);
+        return (1f - pierceWeight) * bounceScore + pierceWeight * pierceScore;
+    }
+
+    private static float EvaluateTrajectory(Vector3 shootPos, Vector2 aimDir, float volleyDmg, bool pierceEnemies)
     {
         int curBounceNum = 0;
         int enemyHits = 0;
+        bool hitBoss = false;
         float score = 0f;
-        RaycastBounce(shootPos, aimDir, volleyDmg, ref curBounceNum, ref enemyHits, ref score);
+        RaycastBounce(shootPos, aimDir, volleyDmg, pierceEnemies, ref curBounceNum, ref enemyHits, ref hitBoss, ref score);
         score -= curBounceNum * CostPerBounce;
         return score;
     }
@@ -230,8 +347,10 @@ public static class RadicalBrain
         Vector3 pos,
         Vector2 aimDir,
         float volleyDmg,
+        bool pierceEnemies,
         ref int curBounceNum,
         ref int enemyHits,
+        ref bool hitBoss,
         ref float score)
     {
         if (curBounceNum >= MaxBounces)
@@ -306,13 +425,24 @@ public static class RadicalBrain
                                 score += 2.0f * decay;
                             }
 
-                            if (pieceObj.Inst.Type.IsBoss())
+                            bool isBoss = pieceObj.Inst.Type.IsBoss();
+                            if (isBoss)
                             {
-                                score += 110f * decay;
+                                // First Boss hit gives big anchor bonus; subsequent pinball re-hits on Boss also pay off strongly!
+                                score += (hitBoss ? 55f : 110f) * decay;
+                                hitBoss = true;
                             }
-                            else if (pieceObj.Inst.Type.IsDynamite())
+                            else
                             {
-                                score += 25f * decay;
+                                if (pieceObj.Inst.Type.IsDynamite())
+                                {
+                                    score += 25f * decay;
+                                }
+                                // Boss-to-minion ricochet / pierce-through bonus: prefer angles that hit Boss AND bounce/pierce into minions!
+                                if (hitBoss)
+                                {
+                                    score += 18f * decay;
+                                }
                             }
 
                             if (pieceObj.Type != GridPieceType.kDecoy)
@@ -326,25 +456,29 @@ public static class RadicalBrain
                                 float distToAttackY = Mathf.Abs(hit.transform.position.y - attackY);
                                 bool tank = IsTankEnemy(pieceObj.Inst, volleyDmg);
 
-                                if (distToAttackY < 7.5f)
+                                if (distToAttackY < 4.5f)
+                                {
+                                    // TOP PRIORITY: NEVER let close enemies overrun into melee range!
+                                    // Must decisively beat distant backline multi-bounces or far Boss shots.
+                                    if (!tank)
+                                    {
+                                        score += (350f + (4.5f - distToAttackY) * 140f) * decay;
+                                    }
+                                    else if (!isBoss)
+                                    {
+                                        score += (220f + (4.5f - distToAttackY) * 90f) * decay;
+                                    }
+                                }
+                                else if (distToAttackY < 8.5f)
                                 {
                                     if (!tank)
                                     {
-                                        // Killable threat (>= 60% HP per volley): commit decisively!
-                                        if (distToAttackY < 3.5f)
-                                        {
-                                            score += (110f + (3.5f - distToAttackY) * 60f) * decay;
-                                        }
-                                        else
-                                        {
-                                            score += (7.5f - distToAttackY) * 20f * decay;
-                                        }
+                                        score += (60f + (8.5f - distToAttackY) * 45f) * decay;
                                     }
-                                    else if (!pieceObj.Inst.Type.IsBoss())
+                                    else if (!isBoss)
                                     {
-                                        // Early-skip decision for front tanks: don't waste the opening shot
-                                        // bouncing off a tank that blocks the killable enemies behind it.
-                                        if (enemyHits == 1)
+                                        // Only skip high-HP front tanks while they are still well above AttackY
+                                        if (enemyHits == 1 && !pierceEnemies)
                                         {
                                             score -= 10f * decay;
                                         }
@@ -365,9 +499,15 @@ public static class RadicalBrain
                     }
                 }
 
+                // Piercing balls (Ghost / Ethereal Cloak / Embedded / PierceUntilWall) pass straight through
+                // enemies to score the entire line behind them, only bouncing when hitting walls!
+                if (hitSolidEnemy && pierceEnemies)
+                {
+                    continue;
+                }
+
                 curBounceNum++;
-                if ((hitSolidEnemy && CharBattleInst.I.HasProp(CharProp.kNoEnemyBounce))
-                    || (hit.normal.y < 0f && CharBattleInst.I.HasProp(CharProp.kBackRecall)))
+                if (hit.normal.y < 0f && CharBattleInst.I.HasProp(CharProp.kBackRecall))
                 {
                     break;
                 }
@@ -376,7 +516,7 @@ public static class RadicalBrain
                 {
                     ColMgr.I.ReleaseRaycastHit(availRaycastHit);
                     released = true;
-                    RaycastBounce(hit.point, reflected, volleyDmg, ref curBounceNum, ref enemyHits, ref score);
+                    RaycastBounce(hit.point, reflected, volleyDmg, pierceEnemies, ref curBounceNum, ref enemyHits, ref hitBoss, ref score);
                     break;
                 }
             }

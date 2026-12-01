@@ -7,33 +7,54 @@ namespace SmartRadicalAI;
 public static class MoveBrain
 {
     // Space-time pocket dodge tuning
-    private const float ArrowLookaheadHorizon = 2.8f;
-    private const float BasePlayerRadius = 0.45f;
-    private const float ArrowSafetyMargin = 0.42f;
-    private const float ArrowComfortExtra = 0.65f;
+    // Short receding horizon (1.9s-2.0s) is CRUCIAL for multi-wave staggered Boss shields (kWideShield):
+    // looking 7s ahead sees wave 2+3 blocking every lane and tricks AI into tanking wave 1!
+    private const float ArrowMoveHorizon = 1.6f;
+    private const float ArrowHoldHorizon = 1.9f;
+    private const float WideShieldHoldHorizon = 2.0f;
+    private const float BasePlayerRadius = 0.36f;
+    private const float ArrowSafetyMargin = 0.22f;
+    private const float ArrowComfortExtra = 0.40f;
     private const float CannonballSafetyMargin = 0.42f;
     private const float LaserSafetyMargin = 0.42f;
     private const float TacticalReevalInterval = 0.20f;
 
     // Extra safety padding on top of GridPieceObj.IsPlayerInRange()'s exact punch radius (GridHeight * 0.5f + 1.5f)
-    private const float EnemyPunchExtraCircle = 0.75f;
-    private const float EnemyPunchExtraOverhead = 1.35f;
+    private const float EnemyPunchExtraCircle = 0.90f;
+    private const float EnemyPunchExtraOverhead = 1.85f;
     private const float BossExtraPunchBuffer = 0.55f;
 
     private const int NumAngles = 16;
     private const int MaxArrows = 128;
     private const int MaxCannonballs = 64;
     private const int MaxLasers = 32;
-    private const int MaxCandidates = 112;
+    private const int MaxCandidates = 224;
+    private const int MaxSafePickups = 64;
+
+    private struct SafePickup
+    {
+        public Vector2 Pos;
+        public float BaseValue;
+        public bool IsUrgent;
+        public bool IsXp;
+    }
 
     private struct ArrowThreat
     {
+        public ArrowType Type;
         public Vector2 Pos;
         public Vector2 Vel;
+        public Vector2 VelDir;
         public float Speed;
-        public float Radius;
+        // Oriented 2D bounding box (captures wide horizontal shields like kWideShield / kWave accurately!)
+        public Vector2 Right;
+        public Vector2 Up;
+        public float HalfW;
+        public float HalfH;
+        public float BoundRadius;
         public bool IsHoming;
         public bool BouncesY;
+        public bool BouncesX;
     }
 
     private struct CannonballHazard
@@ -55,7 +76,8 @@ public static class MoveBrain
     }
 
     private static readonly Vector2[] RingDirs = BuildRingDirs();
-    private static readonly float[] RingRadii = { 0.75f, 1.45f, 2.35f, 3.45f, 4.65f };
+    // Includes 0.48f micro-dodge ring to slip cleanly between dense kSpireSpike / kEvilBall patterns
+    private static readonly float[] RingRadii = { 0.48f, 0.95f, 1.85f, 3.00f, 4.20f };
 
     // Pre-allocated buffers (zero per-frame GC)
     private static readonly ArrowThreat[] Arrows = new ArrowThreat[MaxArrows];
@@ -63,6 +85,9 @@ public static class MoveBrain
 
     private static readonly Vector2[] Candidates = new Vector2[MaxCandidates];
     private static int _candidateCount;
+
+    private static readonly SafePickup[] SafePickups = new SafePickup[MaxSafePickups];
+    private static int _safePickupCount;
 
     private static readonly List<CannonballHazard> ActiveCannonballs = new List<CannonballHazard>(MaxCannonballs);
     private static readonly List<LaserHazard> ActiveLasers = new List<LaserHazard>(MaxLasers);
@@ -75,6 +100,7 @@ public static class MoveBrain
     private static float _lastBattleElapsed = -1f;
     private static Vector2 _lastChosenTarget;
     private static bool _hasLastChosenTarget;
+    private static string _lastGoalKind = "init";
     private static float _lastHitLogTime = -999f;
 
     private static Vector2[] BuildRingDirs()
@@ -91,7 +117,6 @@ public static class MoveBrain
 
     /// <summary>
     /// Hooked at the start of CannonballObj.Run(CannonballType, Vector3 srcPos, Vector3 tgtPos, float previewLen, float radius, int dmg).
-    /// Exact timeline from CannonballObj._RunCannonball: 0.75s rise + max(0.5f, previewLen) wait &amp; drop.
     /// </summary>
     public static void RegisterCannonball(Vector3 tgtPos, float previewLen, float radius)
     {
@@ -171,8 +196,7 @@ public static class MoveBrain
     }
 
     /// <summary>
-    /// Lightweight hit telemetry hooked at the start of Player.Damage(float amt, PieceDmgType dmgType).
-    /// Logs compact diagnostics whenever the AI takes damage so any remaining edge case is immediately visible in Player.log.
+    /// Compact hit telemetry hooked at the start of Player.Damage(float amt, PieceDmgType dmgType).
     /// </summary>
     public static void OnPlayerDamaged(Player player, float amt, PieceDmgType dmgType)
     {
@@ -195,19 +219,22 @@ public static class MoveBrain
             int ballState = BallMgr.I != null ? (int)BallMgr.I.GetBallState() : -1;
 
             float nearArrowDist = 999f;
-            float nearArrowSpd = 0f;
+            float nearArrowObb = 999f;
+            string nearArrowInfo = "none";
             for (int i = 0; i < _arrowCount; i++)
             {
-                float d = Vector2.Distance(curPos, Arrows[i].Pos);
-                if (d < nearArrowDist)
+                float obbD = DistanceToOBB(curPos, Arrows[i].Pos, Arrows[i].Right, Arrows[i].Up, Arrows[i].HalfW, Arrows[i].HalfH);
+                if (obbD < nearArrowObb)
                 {
-                    nearArrowDist = d;
-                    nearArrowSpd = Arrows[i].Speed;
+                    nearArrowObb = obbD;
+                    nearArrowDist = Vector2.Distance(curPos, Arrows[i].Pos);
+                    nearArrowInfo = $"{Arrows[i].Type}(box={Arrows[i].HalfW:F2}x{Arrows[i].HalfH:F2},v={Arrows[i].Speed:F1},dir=({Arrows[i].VelDir.x:F1},{Arrows[i].VelDir.y:F1}))";
                 }
             }
 
             float nearEnemyDist = 999f;
             float nearEnemyPunchR = 0f;
+            string nearEnemyName = "none";
             var pieces = BattleSaveData.I.Pieces;
             if (pieces != null)
             {
@@ -220,15 +247,16 @@ public static class MoveBrain
                     {
                         nearEnemyDist = d;
                         nearEnemyPunchR = GetEnemyPunchRadius(inst);
+                        nearEnemyName = inst.Type.ToString();
                     }
                 }
             }
 
             Debug.Log(
                 $"[SmartRadicalAI] HIT type={dmgType} amt={amt:F0} pos=({curPos.x:F2},{curPos.y:F2}) " +
-                $"tgt=({_lastChosenTarget.x:F2},{_lastChosenTarget.y:F2}) spd={baseSpd:F1}/{shootSpd:F1} ballState={ballState} " +
-                $"arrows={_arrowCount}(near={nearArrowDist:F2},v={nearArrowSpd:F1}) " +
-                $"nearEnemy={nearEnemyDist:F2}(punchR={nearEnemyPunchR:F2}) cbs={ActiveCannonballs.Count} lasers={ActiveLasers.Count}");
+                $"tgt=({_lastChosenTarget.x:F2},{_lastChosenTarget.y:F2}) goal={_lastGoalKind} spd={baseSpd:F1}/{shootSpd:F1} ballState={ballState} " +
+                $"arrows={_arrowCount}[{nearArrowInfo} ctr={nearArrowDist:F2} obb={nearArrowObb:F2}] " +
+                $"nearEnemy={nearEnemyName}@{nearEnemyDist:F2}(punchR={nearEnemyPunchR:F2}) cbs={ActiveCannonballs.Count} lasers={ActiveLasers.Count}");
         }
         catch
         {
@@ -256,7 +284,7 @@ public static class MoveBrain
             if (!_loggedActive)
             {
                 _loggedActive = true;
-                Debug.Log("[SmartRadicalAI] Custom Move AI (Space-Time Pocket Dodge v4) is ACTIVE!");
+                Debug.Log("[SmartRadicalAI] Custom Move AI (Space-Time OBB Dodge v5) is ACTIVE!");
             }
 
             float battleElapsed = BattleSaveData.I.ElapsedTime;
@@ -287,10 +315,10 @@ public static class MoveBrain
             Vector2 origTgtPos = aiTgtPos;
             Vector2 goalPos = ResolveTacticalGoal(curPos, origTgtPos, attackY, now, minX, maxX, minY, maxY);
 
-            // 2. Build candidate pockets (stay, goal, last chosen, cannonball exits, perpendicular arrow dodges, 5 radial rings)
+            // 2. Build candidate pockets (stay, goal, horizontal sidesteps, wide-shield clears, cannonball exits, radial rings)
             BuildCandidatePockets(curPos, goalPos, playerRadius, battleElapsed, minX, maxX, minY, maxY);
 
-            // 3. Pick best pocket using dual-speed piecewise Move-then-Hold evaluation
+            // 3. Pick best pocket using exact OBB space-time evaluation with sidestep preference
             Vector2 bestTarget = ChooseBestPocket(
                 curPos,
                 goalPos,
@@ -364,9 +392,8 @@ public static class MoveBrain
                 float localMag = ((Vector2)cc.transform.localPosition).magnitude;
                 if (localMag > maxDist) maxDist = localMag;
             }
-            // Add capsule radius (0.0625) + trailing lag buffer for dual characters
-            float multiExtra = player.CharControllers.Length > 1 ? 0.25f : 0f;
-            r = Mathf.Max(r, Mathf.Min(1.25f, maxDist + 0.25f + multiExtra));
+            float multiExtra = player.CharControllers.Length > 1 ? 0.14f : 0f;
+            r = Mathf.Max(r, Mathf.Min(0.72f, maxDist + 0.16f + multiExtra));
         }
         return r;
     }
@@ -465,34 +492,129 @@ public static class MoveBrain
 
                 Vector2 pos = arrow.transform.position;
                 Vector2 vel = new Vector2(arrow.AimDir.x, arrow.AimDir.y) * speedScale;
+                float spd = vel.magnitude;
+                Vector2 velDir = spd > 1e-4f ? vel / spd : Vector2.down;
 
-                // Player.FixedUpdate() uses 3D Physics.OverlapCapsuleNonAlloc against ArrowObj.DmgCol!
-                float radius = 0.32f;
+                // Read EXACT 2D/3D hitbox shape from ArrowObj.DmgCol + ArrowObj.Col!
+                // Project all 3 local axes of 3D BoxCollider onto XY so rotated/Z-oriented shields are measured accurately.
+                Vector2 right = Vector2.right;
+                Vector2 up = Vector2.up;
+                float halfW = 0.25f;
+                float halfH = 0.25f;
+                bool usedAxisAligned2D = false;
+
                 if (arrow.DmgCol != null && arrow.DmgCol.enabled)
                 {
-                    Transform dmgXfm = arrow.DmgCol.transform;
-                    pos = new Vector2(dmgXfm.position.x, dmgXfm.position.y);
-                    Vector3 sc = dmgXfm.lossyScale;
-                    radius = Mathf.Max(radius, Mathf.Max(Mathf.Abs(sc.x), Mathf.Abs(sc.y)) * 0.5f);
+                    Transform xfm = arrow.DmgCol.transform;
+                    Vector3 sc = xfm.lossyScale;
+
+                    if (arrow.DmgCol is BoxCollider bc)
+                    {
+                        Vector3 wc = xfm.TransformPoint(bc.center);
+                        pos = new Vector2(wc.x, wc.y);
+
+                        // World-space half-extents of the 3D OBB projected onto 2D XY plane
+                        Vector3 ax = xfm.right * (Mathf.Abs(bc.size.x * sc.x) * 0.5f);
+                        Vector3 ay = xfm.up * (Mathf.Abs(bc.size.y * sc.y) * 0.5f);
+                        Vector3 az = xfm.forward * (Mathf.Abs(bc.size.z * sc.z) * 0.5f);
+
+                        float extX = Mathf.Abs(ax.x) + Mathf.Abs(ay.x) + Mathf.Abs(az.x);
+                        float extY = Mathf.Abs(ax.y) + Mathf.Abs(ay.y) + Mathf.Abs(az.y);
+                        halfW = Mathf.Max(0.22f, extX);
+                        halfH = Mathf.Max(0.22f, extY);
+                        usedAxisAligned2D = true;
+                    }
+                    else if (arrow.DmgCol is SphereCollider sph)
+                    {
+                        Vector3 wc = xfm.TransformPoint(sph.center);
+                        pos = new Vector2(wc.x, wc.y);
+                        float r = Mathf.Max(0.22f, sph.radius * Mathf.Max(Mathf.Abs(sc.x), Mathf.Abs(sc.y)));
+                        halfW = r;
+                        halfH = r;
+                        usedAxisAligned2D = true;
+                    }
+                    else
+                    {
+                        pos = new Vector2(xfm.position.x, xfm.position.y);
+                        Vector2 xfmRight = new Vector2(xfm.right.x, xfm.right.y);
+                        Vector2 xfmUp = new Vector2(xfm.up.x, xfm.up.y);
+                        if (xfmRight.sqrMagnitude > 1e-4f) right = xfmRight.normalized;
+                        if (xfmUp.sqrMagnitude > 1e-4f) up = xfmUp.normalized;
+                        halfW = Mathf.Max(0.25f, Mathf.Abs(sc.x) * 0.5f);
+                        halfH = Mathf.Max(0.25f, Mathf.Abs(sc.y) * 0.5f);
+                    }
                 }
+
+                // Cross-check with Collider2D (arrow.Col.bounds is NOT stripped in Unity and catches exact 2D width/height!)
                 if (arrow.Col != null && arrow.Col.enabled)
                 {
-                    Vector3 ext2 = arrow.Col.bounds.extents;
-                    radius = Mathf.Max(radius, Mathf.Max(ext2.x, ext2.y));
+                    Bounds b2 = arrow.Col.bounds;
+                    if (b2.extents.x > 0.05f || b2.extents.y > 0.05f)
+                    {
+                        if (!usedAxisAligned2D)
+                        {
+                            right = Vector2.right;
+                            up = Vector2.up;
+                            pos = new Vector2(b2.center.x, b2.center.y);
+                        }
+                        halfW = Mathf.Max(halfW, b2.extents.x);
+                        halfH = Mathf.Max(halfH, b2.extents.y);
+                    }
                 }
-                radius = Mathf.Clamp(radius, 0.28f, 3.0f);
+
+                // Safety floors based on real Player.log hit telemetry:
+                // kWideShield hits occur up to |dy| ~ 1.20 from center even though raw collider height reports 0.22!
+                // Raising HalfH to 0.72 (without inflating HalfW) keeps vertical gaps open while preventing
+                // AI from dashing horizontally too early across the front/back face of a wide shield.
+                if (arrow.Type == ArrowType.kWideShield)
+                {
+                    if (Mathf.Max(halfW, halfH) < 0.80f)
+                    {
+                        right = new Vector2(-velDir.y, velDir.x);
+                        up = velDir;
+                        halfW = Mathf.Max(halfW, 1.45f);
+                    }
+                    halfH = Mathf.Max(halfH, 0.72f);
+                }
+                else if (arrow.Type == ArrowType.kShield)
+                {
+                    if (Mathf.Max(halfW, halfH) < 0.55f)
+                    {
+                        right = new Vector2(-velDir.y, velDir.x);
+                        up = velDir;
+                        halfW = Mathf.Max(halfW, 0.75f);
+                    }
+                    halfH = Mathf.Max(halfH, 0.55f);
+                }
 
                 Arrows[_arrowCount++] = new ArrowThreat
                 {
+                    Type = arrow.Type,
                     Pos = pos,
                     Vel = vel,
-                    Speed = vel.magnitude,
-                    Radius = radius,
+                    VelDir = velDir,
+                    Speed = spd,
+                    Right = right,
+                    Up = up,
+                    HalfW = Mathf.Clamp(halfW, 0.22f, 5.5f),
+                    HalfH = Mathf.Clamp(halfH, 0.22f, 5.5f),
+                    BoundRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH),
                     IsHoming = arrow.Type == ArrowType.kHoming || arrow.Type == ArrowType.kHomingRock,
-                    BouncesY = arrow.Type == ArrowType.kEvilBall || arrow.Type == ArrowType.kBigEvilBall
+                    BouncesY = arrow.Type == ArrowType.kEvilBall || arrow.Type == ArrowType.kBigEvilBall,
+                    BouncesX = arrow.Type == ArrowType.kWideShield || arrow.Type == ArrowType.kWave
                 };
             }
         }
+    }
+
+    private static float DistanceToOBB(Vector2 point, Vector2 center, Vector2 right, Vector2 up, float halfW, float halfH)
+    {
+        Vector2 rel = point - center;
+        float lx = Vector2.Dot(rel, right);
+        float ly = Vector2.Dot(rel, up);
+        float dx = Mathf.Max(0f, Mathf.Abs(lx) - halfW);
+        float dy = Mathf.Max(0f, Mathf.Abs(ly) - halfH);
+        return Mathf.Sqrt(dx * dx + dy * dy);
     }
 
     private static void AddCandidate(Vector2 p, float minX, float maxX, float minY, float maxY)
@@ -522,42 +644,74 @@ public static class MoveBrain
         // 1: Macro tactical goal
         AddCandidate(goalPos, minX, maxX, minY, maxY);
 
-        // 2: Previous chosen pocket (commitment)
+        // 2: Previous chosen pocket
         if (_hasLastChosenTarget)
         {
             AddCandidate(_lastChosenTarget, minX, maxX, minY, maxY);
         }
 
-        // 3: Exact perpendicular sidestep pockets for the 2 closest approaching arrows
+        // 3: Explicit pure horizontal SIDESTEPS at current Y + FULL-WIDTH & FORWARD-PUSH arena sweep
+        //    so AI ALWAYS sees open gaps across the entire arena AND forward push lanes above incoming shields!
+        float[] sideOffsets = { -1.1f, 1.1f, -2.2f, 2.2f, -3.5f, 3.5f, -5.0f, 5.0f };
+        for (int i = 0; i < sideOffsets.Length; i++)
+        {
+            AddCandidate(new Vector2(curPos.x + sideOffsets[i], curPos.y), minX, maxX, minY, maxY);
+        }
+
+        // Full-width horizontal lane scan at current Y, mid-push Y, and high-push Y
+        // Cap forward push safely below FrontEnemyY so AI never walks up into the enemy horde (e.g. y=+5)!
+        float safeCeilingY = maxY;
+        if (GridMgr.I != null)
+        {
+            safeCeilingY = Mathf.Clamp(GridMgr.I.FrontEnemyY - 3.2f, minY + 1.0f, maxY);
+        }
+        float pushY1 = Mathf.Clamp(Mathf.Max(curPos.y + 1.8f, minY + 2.4f), minY, safeCeilingY);
+        float pushY2 = Mathf.Clamp(Mathf.Max(curPos.y + 3.6f, minY + 4.4f), minY, safeCeilingY);
+        const int widthLanes = 9;
+        for (int i = 0; i < widthLanes; i++)
+        {
+            float laneX = Mathf.Lerp(minX + 0.35f, maxX - 0.35f, (float)i / (widthLanes - 1));
+            AddCandidate(new Vector2(laneX, curPos.y), minX, maxX, minY, maxY);
+            if (Mathf.Abs(pushY1 - curPos.y) > 0.35f)
+            {
+                AddCandidate(new Vector2(laneX, pushY1), minX, maxX, minY, maxY);
+            }
+            if (pushY2 > pushY1 + 0.7f)
+            {
+                AddCandidate(new Vector2(laneX, pushY2), minX, maxX, minY, maxY);
+            }
+        }
+
+        // 4: Exact edge-clearing pockets for the 2 closest approaching arrows / wide shields
         int nearA1 = -1;
         int nearA2 = -1;
-        float dSq1 = 64f;
-        float dSq2 = 64f;
+        float d1 = 999f;
+        float d2 = 999f;
         for (int i = 0; i < _arrowCount; i++)
         {
             Vector2 dp = Arrows[i].Pos - curPos;
-            if (Vector2.Dot(dp, Arrows[i].Vel) > 0.2f)
+            if (Vector2.Dot(dp, Arrows[i].Vel) > 0.35f)
             {
-                continue; // moving away
+                continue;
             }
-            float d2 = dp.sqrMagnitude;
-            if (d2 < dSq1)
+            float obbD = DistanceToOBB(curPos, Arrows[i].Pos, Arrows[i].Right, Arrows[i].Up, Arrows[i].HalfW, Arrows[i].HalfH);
+            if (obbD < d1)
             {
-                dSq2 = dSq1;
+                d2 = d1;
                 nearA2 = nearA1;
-                dSq1 = d2;
+                d1 = obbD;
                 nearA1 = i;
             }
-            else if (d2 < dSq2)
+            else if (obbD < d2)
             {
-                dSq2 = d2;
+                d2 = obbD;
                 nearA2 = i;
             }
         }
-        AddPerpArrowSidesteps(nearA1, curPos, playerRadius, minX, maxX, minY, maxY);
-        AddPerpArrowSidesteps(nearA2, curPos, playerRadius, minX, maxX, minY, maxY);
+        AddSmartArrowClears(nearA1, curPos, playerRadius, minX, maxX, minY, maxY);
+        AddSmartArrowClears(nearA2, curPos, playerRadius, minX, maxX, minY, maxY);
 
-        // 4: Shortest radial exits for any Cannonball we are currently inside or near
+        // 5: Shortest radial exits for any Cannonball we are currently inside or near
         for (int i = 0; i < ActiveCannonballs.Count; i++)
         {
             CannonballHazard cb = ActiveCannonballs[i];
@@ -579,7 +733,7 @@ public static class MoveBrain
             }
         }
 
-        // 5: 5 radial rings around curPos (16 angles x 5 radii = 80 pockets)
+        // 6: 4 radial rings around curPos (16 angles x 4 radii = 64 pockets)
         for (int r = 0; r < RingRadii.Length; r++)
         {
             float rad = RingRadii[r];
@@ -590,7 +744,7 @@ public static class MoveBrain
         }
     }
 
-    private static void AddPerpArrowSidesteps(
+    private static void AddSmartArrowClears(
         int arrowIdx,
         Vector2 curPos,
         float playerRadius,
@@ -608,14 +762,25 @@ public static class MoveBrain
         {
             return;
         }
-        Vector2 dir = a.Vel / a.Speed;
-        Vector2 perp = new Vector2(-dir.y, dir.x);
-        float step = a.Radius + playerRadius + ArrowSafetyMargin + 0.55f;
-        AddCandidate(curPos + perp * step, minX, maxX, minY, maxY);
-        AddCandidate(curPos - perp * step, minX, maxX, minY, maxY);
-        // Also diagonal-behind (loop around the tail of slow arrows!)
-        AddCandidate(curPos + (perp * 0.8f - dir * 0.6f) * step, minX, maxX, minY, maxY);
-        AddCandidate(curPos + (-perp * 0.8f - dir * 0.6f) * step, minX, maxX, minY, maxY);
+
+        // Project player onto the box's horizontal/perpendicular axis to jump cleanly past its ACTUAL edge!
+        Vector2 perp = new Vector2(-a.VelDir.y, a.VelDir.x);
+        float halfSpanPerp = Mathf.Abs(Vector2.Dot(a.Right, perp)) * a.HalfW
+                           + Mathf.Abs(Vector2.Dot(a.Up, perp)) * a.HalfH;
+        float clearDist = halfSpanPerp + playerRadius + ArrowSafetyMargin + 0.55f;
+
+        // Compute the line passing through arrow center along perp, and jump to both clear sides at curPos's projection
+        float alongVel = Vector2.Dot(curPos - a.Pos, a.VelDir);
+        Vector2 projCenter = a.Pos + a.VelDir * alongVel;
+
+        AddCandidate(projCenter + perp * clearDist, minX, maxX, minY, maxY);
+        AddCandidate(projCenter - perp * clearDist, minX, maxX, minY, maxY);
+
+        // Also forward-diagonal (weave past the edge and UP behind its tail so it can never hit us!)
+        AddCandidate(projCenter + perp * clearDist - a.VelDir * 1.4f, minX, maxX, minY, maxY);
+        AddCandidate(projCenter - perp * clearDist - a.VelDir * 1.4f, minX, maxX, minY, maxY);
+        AddCandidate(projCenter + perp * clearDist - a.VelDir * 3.0f, minX, maxX, minY, maxY);
+        AddCandidate(projCenter - perp * clearDist - a.VelDir * 3.0f, minX, maxX, minY, maxY);
     }
 
     private static Vector2 ChooseBestPocket(
@@ -630,8 +795,28 @@ public static class MoveBrain
         float minY,
         float maxY)
     {
+        float camMinX = CamMgr.I != null ? CamMgr.I.GetMinX() - 1.25f : minX - 1.5f;
+        float camMaxX = CamMgr.I != null ? CamMgr.I.GetMaxX() + 1.25f : maxX + 1.5f;
         float camMinY = CamMgr.I != null ? CamMgr.I.GetMinY() : minY - 1f;
         float camMaxY = CamMgr.I != null ? CamMgr.I.GetMaxY() : maxY + 8f;
+
+        // Determine if there is an ACTUAL nearby/approaching projectile threat (NOT a distant arrow at top of screen!).
+        // This prevents wallPenalty from blocking gem collection near minY when the lower arena is completely safe.
+        bool hasNearbyThreat = ActiveCannonballs.Count > 0 || ActiveLasers.Count > 0;
+        bool hasWideShieldThreat = false;
+        for (int i = 0; i < _arrowCount; i++)
+        {
+            ArrowThreat a = Arrows[i];
+            float dObb = DistanceToOBB(curPos, a.Pos, a.Right, a.Up, a.HalfW, a.HalfH);
+            if (dObb < 6.0f && Vector2.Dot(curPos - a.Pos, a.VelDir) > -1.0f)
+            {
+                hasNearbyThreat = true;
+                if (a.Type == ArrowType.kWideShield || a.Type == ArrowType.kWave)
+                {
+                    hasWideShieldThreat = true;
+                }
+            }
+        }
 
         Vector2 bestTarget = curPos;
         float bestScore = float.NegativeInfinity;
@@ -655,36 +840,86 @@ public static class MoveBrain
                 reliableSpeed,
                 playerRadius,
                 battleElapsed,
+                camMinX,
+                camMaxX,
                 camMinY,
                 camMaxY);
 
-            // Goal proximity reward (guides macro positioning when safe, dwarfed by any real hazard)
+            // Goal proximity reward (stronger when no nearby bullet threat so AI walks decisively onto gems!)
             float distGoal = Vector2.Distance(cand, goalPos);
-            float goalReward = -distGoal * 5.5f;
+            float goalReward = -distGoal * (hasNearbyThreat ? 5.0f : 12.0f);
 
-            // Minimal sidestep preference
-            float travelCost = moveDist * 1.5f;
+            // Prefer crisp minimal sidesteps over wild running
+            float travelCost = moveDist * 1.4f;
 
-            // Gentle commitment bonus to prevent left-right oscillation
+            // Gentle commitment bonus to prevent left-right oscillation (disabled when candidate has imminent hazard!)
             float commitBonus = 0f;
-            if (_hasLastChosenTarget)
+            if (_hasLastChosenTarget && hazard < 150f)
             {
                 float dPrev = Vector2.Distance(cand, _lastChosenTarget);
-                if (dPrev < 0.65f)
+                if (dPrev < 0.70f)
                 {
-                    commitBonus = 8f * (1f - dPrev / 0.65f);
+                    commitBonus = 8f * (1f - dPrev / 0.70f);
                 }
             }
 
-            // Mild anti-corner penalty
+            // Anti-wall & anti-bottom-retreat penalty ONLY when an actual projectile threat is nearby!
+            // When safe (hasNearbyThreat == false), wallPenalty = 0 so AI freely sweeps gems right on minY/minX/maxX.
             float wallPenalty = 0f;
-            float minWallX = Mathf.Min(cand.x - minX, maxX - cand.x);
-            if (minWallX < 0.85f)
+            float forwardBonus = 0f;
+            if (hasNearbyThreat)
             {
-                wallPenalty = (0.85f - minWallX) * 14f;
+                float minWallX = Mathf.Min(cand.x - minX, maxX - cand.x);
+                if (minWallX < 0.90f)
+                {
+                    wallPenalty += (0.90f - minWallX) * 24f;
+                }
+                float distBottom = cand.y - minY;
+                float bottomBuf = hasWideShieldThreat ? 2.40f : 1.60f;
+                if (distBottom < bottomBuf)
+                {
+                    wallPenalty += (bottomBuf - distBottom) * (hasWideShieldThreat ? 75f : 32f);
+                }
+                // Extra corner-trap penalty: getting pinned at (minX/maxX, minY) halves escape angles in bullet storms
+                if (minWallX < 1.20f && distBottom < 1.40f)
+                {
+                    wallPenalty += 45f;
+                }
+                if (curPos.y < minY + 3.2f && cand.y < curPos.y - 0.25f)
+                {
+                    wallPenalty += (curPos.y - cand.y) * 50f;
+                }
+                if (hazard < 30f && curPos.y < minY + 3.5f && cand.y > curPos.y + 0.4f)
+                {
+                    forwardBonus = Mathf.Min(30f, (cand.y - curPos.y) * 10f);
+                }
             }
 
-            float score = -hazard + goalReward - travelCost + commitBonus - wallPenalty;
+            float score = -hazard + goalReward - travelCost + commitBonus - wallPenalty + forwardBonus;
+
+            // Opportunistic pickup bonus: when multiple pockets are equally safe,
+            // gently prefer the side that sweeps through nearby safe gems/health/fusers!
+            if (_safePickupCount > 0 && hazard < 50f)
+            {
+                float pickupBonus = 0f;
+                for (int p = 0; p < _safePickupCount; p++)
+                {
+                    float dSq = (SafePickups[p].Pos - cand).sqrMagnitude;
+                    if (dSq < 4.0f) // within 2.0 units
+                    {
+                        float proximity = 1f - (Mathf.Sqrt(dSq) * 0.5f);
+                        float weight = SafePickups[p].IsUrgent ? 18f : Mathf.Min(10f, SafePickups[p].BaseValue * 0.35f);
+                        pickupBonus += proximity * weight;
+                        if (pickupBonus >= 24f)
+                        {
+                            pickupBonus = 24f;
+                            break;
+                        }
+                    }
+                }
+                score += pickupBonus;
+            }
+
             if (score > bestScore)
             {
                 bestScore = score;
@@ -695,11 +930,6 @@ public static class MoveBrain
         return bestTarget;
     }
 
-    /// <summary>
-    /// Dual-speed piecewise trajectory hazard evaluation:
-    /// - Segment 1 (moving): checked at BOTH fastSpeed and reliableSpeed (shooting speed) so mid-dodge firing never breaks the dodge.
-    /// - Segment 2 (holding at candPos): checked from tArriveFast to horizon so arriving early never walks into a passing bullet.
-    /// </summary>
     private static float EvaluatePocketHazard(
         Vector2 curPos,
         Vector2 candPos,
@@ -710,78 +940,85 @@ public static class MoveBrain
         float reliableSpeed,
         float playerRadius,
         float battleElapsed,
+        float camMinX,
+        float camMaxX,
         float camMinY,
         float camMaxY)
     {
         float totalPenalty = 0f;
-        float seg1EndSlow = Mathf.Min(tArriveSlow, ArrowLookaheadHorizon);
-        float seg1EndFast = Mathf.Min(tArriveFast, ArrowLookaheadHorizon);
+        // Use actual current movement speed (shooting vs idle) instead of taking the pessimistic union of both speeds,
+        // which doubled the swept collision footprint of moving candidates in 50+ arrow bullet storms and caused paralysis.
+        bool isShooting = BallMgr.I != null && (int)BallMgr.I.GetBallState() != 0;
+        float activeSpeed = isShooting ? reliableSpeed : fastSpeed;
+        float tArriveActive = isShooting ? tArriveSlow : tArriveFast;
+        float seg1EndActive = Mathf.Min(tArriveActive, ArrowMoveHorizon);
+        Vector2 velActive = moveDir * activeSpeed;
         Vector2 velSlow = moveDir * reliableSpeed;
-        Vector2 velFast = moveDir * fastSpeed;
-        bool hasDualSpeed = fastSpeed > reliableSpeed + 0.25f;
+        bool isMoving = moveDir.sqrMagnitude > 0.01f;
 
-        // 1. Flying Arrows — exact CPA on moving segment (both speeds) + holding segment
+        // 1. Flying Arrows & Wide Boss Shields — exact OBB distance over moving + holding segments.
+        // In ultra-dense bullet storms (>=35 arrows), use a tight 1.05s horizon for normal needles
+        // so distant wave-3 needles never drown out micro-dodging the imminent wave!
+        float normalHoldHorizon = _arrowCount >= 35 ? 1.05f : ArrowHoldHorizon;
+
         for (int i = 0; i < _arrowCount; i++)
         {
             ArrowThreat a = Arrows[i];
-            if ((a.Pos - curPos).sqrMagnitude > 256f && (a.Pos - candPos).sqrMagnitude > 256f)
+            float holdHorizon = (a.Type == ArrowType.kWideShield || a.Type == ArrowType.kWave)
+                ? WideShieldHoldHorizon
+                : normalHoldHorizon;
+            float cullR = a.BoundRadius + 22f;
+            if ((a.Pos - curPos).sqrMagnitude > cullR * cullR && (a.Pos - candPos).sqrMagnitude > cullR * cullR)
             {
                 continue;
             }
 
-            float hitR = playerRadius + a.Radius + ArrowSafetyMargin;
-            float comfortR = hitR + ArrowComfortExtra;
+            // Clear margin outside the OBB surface
+            float hitClear = playerRadius + ArrowSafetyMargin;
+            float comfortClear = hitClear + ArrowComfortExtra;
 
             float worstDMin = 999f;
-            float worstT = ArrowLookaheadHorizon;
+            float worstT = holdHorizon;
 
-            // Segment 1a: moving at reliable (shooting) speed during [0, seg1EndSlow]
-            if (seg1EndSlow > 0.005f)
+            // Segment 1: moving from curPos -> candPos at activeSpeed
+            if (seg1EndActive > 0.005f)
             {
-                CheckMovingSegmentAgainstArrow(a, curPos, velSlow, seg1EndSlow, hitR, camMinY, camMaxY, ref worstDMin, ref worstT);
-                if (hasDualSpeed && seg1EndFast > 0.005f)
-                {
-                    CheckMovingSegmentAgainstArrow(a, curPos, velFast, seg1EndFast, hitR, camMinY, camMaxY, ref worstDMin, ref worstT);
-                }
+                CheckMovingSegmentAgainstArrowOBB(a, curPos, velActive, seg1EndActive, hitClear, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
             }
 
-            // Segment 2: holding at candPos during [seg1EndFast, ArrowLookaheadHorizon]
-            if (seg1EndFast < ArrowLookaheadHorizon - 0.01f)
+            // Segment 2: holding at candPos during [seg1EndActive, holdHorizon]
+            if (seg1EndActive < holdHorizon - 0.01f)
             {
-                Vector2 bStart = PredictArrowPos(a, seg1EndFast, camMinY, camMaxY);
-                Vector2 dp2 = bStart - candPos;
-                Vector2 dv2 = a.Vel;
-                float dv2Sq = dv2.sqrMagnitude;
-                float remDur = ArrowLookaheadHorizon - seg1EndFast;
-                float dt2 = dv2Sq > 1e-4f
-                    ? Mathf.Clamp(-Vector2.Dot(dp2, dv2) / dv2Sq, 0f, remDur)
-                    : 0f;
+                CheckHoldAgainstArrowOBB(a, candPos, seg1EndActive, holdHorizon, hitClear, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+            }
 
-                if (!(dt2 <= 0.001f && Vector2.Dot(dp2, dv2) >= 0f && dp2.sqrMagnitude > hitR * hitR))
+            if (worstDMin < hitClear)
+            {
+                float severity = 1f - (worstDMin / hitClear);
+                // Steep quadratic time-urgency: dodging an imminent wave (t=0.3s -> ~10,000 penalty)
+                // ALWAYS overwhelms a later staggered wave (t=1.8s -> ~500 penalty), so AI weaves wave-by-wave!
+                totalPenalty += (2600f + 1400f * severity) / (0.15f + worstT * worstT * 1.6f);
+            }
+            else if (worstDMin < comfortClear)
+            {
+                float closeness = 1f - ((worstDMin - hitClear) / (comfortClear - hitClear));
+                totalPenalty += (180f * closeness) / (0.25f + worstT * 0.60f);
+            }
+
+            // Strongly discourage running IN THE SAME DIRECTION as a nearby approaching arrow/shield (retreating straight backward!)
+            if (isMoving && a.Speed > 0.2f)
+            {
+                float curObb = DistanceToOBB(curPos, a.Pos, a.Right, a.Up, a.HalfW, a.HalfH);
+                if (curObb < 6.5f && Vector2.Dot(curPos - a.Pos, a.VelDir) > -0.5f)
                 {
-                    float t2 = seg1EndFast + dt2;
-                    Vector2 b2 = PredictArrowPos(a, t2, camMinY, camMaxY);
-                    float d2 = Vector2.Distance(candPos, b2);
-                    if (d2 < worstDMin)
+                    float alongArrow = Vector2.Dot(moveDir, a.VelDir);
+                    if (alongArrow > 0.45f)
                     {
-                        worstDMin = d2;
-                        worstT = t2;
+                        totalPenalty += (alongArrow - 0.45f) * 260f;
                     }
                 }
             }
 
-            if (worstDMin < hitR)
-            {
-                float severity = 1f - (worstDMin / hitR);
-                totalPenalty += (2000f + 1400f * severity) / (0.18f + worstT);
-            }
-            else if (worstDMin < comfortR)
-            {
-                float closeness = 1f - ((worstDMin - hitR) / (comfortR - hitR));
-                totalPenalty += (260f * closeness) / (0.26f + worstT);
-            }
-
-            // Homing projectiles: keep moving away/perpendicular
             if (a.IsHoming)
             {
                 float dCand = Vector2.Distance(a.Pos, candPos);
@@ -792,7 +1029,7 @@ public static class MoveBrain
             }
         }
 
-        // 2. Falling Sky Projectiles (Cannonballs) — checked using reliableSpeed so mid-dodge shooting never traps us
+        // 2. Falling Sky Projectiles (Cannonballs) — exact time-to-impact vs reliableSpeed
         for (int i = 0; i < ActiveCannonballs.Count; i++)
         {
             CannonballHazard cb = ActiveCannonballs[i];
@@ -805,7 +1042,6 @@ public static class MoveBrain
             float safeR = cb.Radius + playerRadius + CannonballSafetyMargin;
             float tImpact = Mathf.Max(0f, tRem);
 
-            // Worst-case position at impact (using slower reliableSpeed)
             Vector2 pImp = tArriveSlow <= tImpact ? candPos : (curPos + velSlow * tImpact);
             float distImp = Vector2.Distance(pImp, cb.Center);
             if (tImpact > 0.14f)
@@ -824,7 +1060,7 @@ public static class MoveBrain
 
                 if (slack <= 0.70f || tImpact <= 1.45f)
                 {
-                    totalPenalty += (2100f + 1000f * depth) / (0.16f + tImpact);
+                    totalPenalty += (3600f + 1400f * depth) / (0.18f + tImpact);
                 }
                 else
                 {
@@ -874,7 +1110,7 @@ public static class MoveBrain
             }
         }
 
-        // 3. Enemy Lasers — exact piecewise position at fire time (reliableSpeed)
+        // 3. Enemy Lasers
         for (int i = 0; i < ActiveLasers.Count; i++)
         {
             LaserHazard lz = ActiveLasers[i];
@@ -893,47 +1129,162 @@ public static class MoveBrain
             if (perpDist < safeW)
             {
                 float depth = 1f - (perpDist / safeW);
-                totalPenalty += (1950f + 850f * depth) / (0.16f + tFire);
+                totalPenalty += (1950f + 850f * depth) / (0.18f + tFire);
             }
         }
 
-        // 4. Exact Enemy Punch-Zone Avoidance (at candPos + midpoint of path)
+        // 4. Exact Enemy Punch-Zone Avoidance (at candPos + multi-point sampling along the movement path!)
+        //    Sampling every ~1.6 units prevents long horizontal dashes from cutting straight through an enemy's punch zone!
         totalPenalty += EvaluateEnemyDanger(candPos) * 1.25f;
-        if (tArriveSlow > 0.20f)
+        float pathLen = Vector2.Distance(curPos, candPos);
+        if (pathLen > 1.2f)
         {
-            Vector2 mid = Vector2.Lerp(curPos, candPos, 0.5f);
-            totalPenalty += EvaluateEnemyDanger(mid) * 0.85f;
+            int samples = Mathf.Clamp(Mathf.CeilToInt(pathLen / 1.6f) - 1, 1, 5);
+            float worstPathDanger = 0f;
+            for (int s = 1; s <= samples; s++)
+            {
+                float frac = (float)s / (samples + 1);
+                Vector2 pt = Vector2.Lerp(curPos, candPos, frac);
+                float d = EvaluateEnemyDanger(pt);
+                if (d > worstPathDanger)
+                {
+                    worstPathDanger = d;
+                }
+            }
+            totalPenalty += worstPathDanger * 1.15f;
         }
 
         return totalPenalty;
     }
 
-    private static void CheckMovingSegmentAgainstArrow(
+    private static void CheckMovingSegmentAgainstArrowOBB(
         ArrowThreat a,
         Vector2 curPos,
         Vector2 playerVel,
         float segEnd,
-        float hitR,
+        float hitClear,
+        float camMinX,
+        float camMaxX,
         float camMinY,
         float camMaxY,
         ref float worstDMin,
         ref float worstT)
     {
+        // CRITICAL: start moving-segment checks at tMin (~0.08s), NOT t=0!
+        // Sampling t=0 at curPos gave EVERY moving candidate the exact same t=0 overlap penalty as standing still,
+        // causing moving-away candidates to lose to standing still (curPos) in dense bullet storms!
+        float tMin = Mathf.Min(0.08f, segEnd);
+
+        // Analytically find CPA of centers, plus check endpoints (crucial for wide OBBs where closest edge != center CPA!)
         Vector2 dp = a.Pos - curPos;
         Vector2 dv = a.Vel - playerVel;
         float dvSq = dv.sqrMagnitude;
-        float t = dvSq > 1e-4f
-            ? Mathf.Clamp(-Vector2.Dot(dp, dv) / dvSq, 0f, segEnd)
-            : 0f;
+        float tCpa = dvSq > 1e-4f
+            ? Mathf.Clamp(-Vector2.Dot(dp, dv) / dvSq, tMin, segEnd)
+            : tMin;
 
-        if (t <= 0.001f && Vector2.Dot(dp, dv) >= 0f && dp.sqrMagnitude > hitR * hitR)
+        // Also check the time when Y (or along-vel) aligns with the wide box!
+        float tAlign = -1f;
+        if (a.HalfW > a.HalfH * 1.5f || a.HalfH > a.HalfW * 1.5f)
         {
-            return;
+            // Project onto thin axis (the axis perpendicular to the wide face)
+            Vector2 thinAxis = a.HalfW >= a.HalfH ? a.Up : a.Right;
+            float denom = Vector2.Dot(dv, thinAxis);
+            if (Mathf.Abs(denom) > 1e-3f)
+            {
+                float tA = -Vector2.Dot(dp, thinAxis) / denom;
+                if (tA >= tMin && tA < segEnd)
+                {
+                    tAlign = tA;
+                }
+            }
         }
 
-        Vector2 p = curPos + playerVel * t;
-        Vector2 b = PredictArrowPos(a, t, camMinY, camMaxY);
-        float d = Vector2.Distance(p, b);
+        SampleOBBAtTime(a, curPos + playerVel * tMin, tMin, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        if (Mathf.Abs(tCpa - tMin) > 0.01f)
+        {
+            SampleOBBAtTime(a, curPos + playerVel * tCpa, tCpa, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+        if (tAlign > 0f)
+        {
+            SampleOBBAtTime(a, curPos + playerVel * tAlign, tAlign, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+        if (segEnd > 0.08f)
+        {
+            float tMid = segEnd * 0.5f;
+            SampleOBBAtTime(a, curPos + playerVel * tMid, tMid, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+        // Check end of moving segment if it could clip
+        if (segEnd > 0.05f && Mathf.Abs(segEnd - tCpa) > 0.05f)
+        {
+            SampleOBBAtTime(a, curPos + playerVel * segEnd, segEnd, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+    }
+
+    private static void CheckHoldAgainstArrowOBB(
+        ArrowThreat a,
+        Vector2 holdPos,
+        float tStart,
+        float tEnd,
+        float hitClear,
+        float camMinX,
+        float camMaxX,
+        float camMinY,
+        float camMaxY,
+        ref float worstDMin,
+        ref float worstT)
+    {
+        Vector2 bStart = PredictArrowPos(a, tStart, camMinX, camMaxX, camMinY, camMaxY);
+        Vector2 dp = bStart - holdPos;
+        Vector2 dv = a.Vel;
+        float dvSq = dv.sqrMagnitude;
+        float remDur = tEnd - tStart;
+
+        float dtCpa = dvSq > 1e-4f
+            ? Mathf.Clamp(-Vector2.Dot(dp, dv) / dvSq, 0f, remDur)
+            : 0f;
+
+        // Also check exact time when a wide shield's thin face sweeps across holdPos!
+        float tAlign = -1f;
+        if (a.HalfW > a.HalfH * 1.5f || a.HalfH > a.HalfW * 1.5f)
+        {
+            Vector2 thinAxis = a.HalfW >= a.HalfH ? a.Up : a.Right;
+            float denom = Vector2.Dot(dv, thinAxis);
+            if (Mathf.Abs(denom) > 1e-3f)
+            {
+                float dtA = -Vector2.Dot(dp, thinAxis) / denom;
+                if (dtA >= 0f && dtA <= remDur)
+                {
+                    tAlign = tStart + dtA;
+                }
+            }
+        }
+
+        // Ignore if arrow is already past holdPos at tStart and clear
+        float tCpa = tStart + dtCpa;
+        if (dtCpa > 0.001f || Vector2.Dot(dp, dv) < 0f || DistanceToOBB(holdPos, bStart, a.Right, a.Up, a.HalfW, a.HalfH) <= hitClear)
+        {
+            SampleOBBAtTime(a, holdPos, tCpa, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+        if (tAlign >= 0f)
+        {
+            SampleOBBAtTime(a, holdPos, tAlign, camMinX, camMaxX, camMinY, camMaxY, ref worstDMin, ref worstT);
+        }
+    }
+
+    private static void SampleOBBAtTime(
+        ArrowThreat a,
+        Vector2 playerPos,
+        float t,
+        float camMinX,
+        float camMaxX,
+        float camMinY,
+        float camMaxY,
+        ref float worstDMin,
+        ref float worstT)
+    {
+        Vector2 bPos = PredictArrowPos(a, t, camMinX, camMaxX, camMinY, camMaxY);
+        float d = DistanceToOBB(playerPos, bPos, a.Right, a.Up, a.HalfW, a.HalfH);
         if (d < worstDMin)
         {
             worstDMin = d;
@@ -941,7 +1292,7 @@ public static class MoveBrain
         }
     }
 
-    private static Vector2 PredictArrowPos(ArrowThreat a, float t, float camMinY, float camMaxY)
+    private static Vector2 PredictArrowPos(ArrowThreat a, float t, float camMinX, float camMaxX, float camMinY, float camMaxY)
     {
         Vector2 p = a.Pos + a.Vel * t;
         if (a.BouncesY)
@@ -953,6 +1304,17 @@ public static class MoveBrain
             else if (p.y > camMaxY)
             {
                 p.y = camMaxY - (p.y - camMaxY);
+            }
+        }
+        if (a.BouncesX)
+        {
+            if (p.x < camMinX)
+            {
+                p.x = camMinX + (camMinX - p.x);
+            }
+            else if (p.x > camMaxX)
+            {
+                p.x = camMaxX - (p.x - camMaxX);
             }
         }
         return p;
@@ -1010,7 +1372,7 @@ public static class MoveBrain
 
             Vector2 ePos = inst.Obj.transform.position;
             float dx = ePos.x - pos.x;
-            float dy = ePos.y - pos.y; // positive = enemy is ABOVE player
+            float dy = ePos.y - pos.y;
             float distSq = dx * dx + dy * dy;
 
             if (distSq < safeCircleR * safeCircleR)
@@ -1018,20 +1380,17 @@ public static class MoveBrain
                 float dist = Mathf.Sqrt(distSq);
                 if (dist < punchR + 0.15f)
                 {
-                    // CRITICAL: Inside or right at the enemy's instant melee punch radius!
                     float depth = 1f - (dist / (punchR + 0.15f));
                     penalty += 2600f + 1600f * depth;
                 }
                 else
                 {
-                    // Inside safety cushion outside punch radius
                     float depth = 1f - ((dist - (punchR + 0.15f)) / (safeCircleR - (punchR + 0.15f)));
                     penalty += 900f * depth + 180f;
                 }
             }
             else if (dy > 0.25f)
             {
-                // Enemy is directly above us and marching down: keep extra vertical corridor clear
                 float overheadY = punchR + EnemyPunchExtraOverhead + bossExtra;
                 float overheadX = punchR + 0.55f + bossExtra;
                 float absDx = Mathf.Abs(dx);
@@ -1046,6 +1405,304 @@ public static class MoveBrain
         return penalty;
     }
 
+    private static void CollectSafePickups(Vector2 curPos, float minX, float maxX, float minY, float maxY)
+    {
+        _safePickupCount = 0;
+        if (PoolMgr.I == null || PoolMgr.I.PickupPool == null)
+        {
+            return;
+        }
+
+        float hpRatio = 1f;
+        float pullRange = 1.0f;
+        if (BattleSaveData.I != null && UpgradeMgr.I != null)
+        {
+            if (UpgradeMgr.I.MaxHealth > 0)
+            {
+                hpRatio = BattleSaveData.I.CurHealth / (float)UpgradeMgr.I.MaxHealth;
+            }
+            pullRange = Mathf.Max(0.8f, UpgradeMgr.I.PickupRange);
+        }
+
+        // Compute dynamic frontline ceiling from lowest active enemy so pickup/pickupFallback never drags AI
+        // up into descending waves where low shooting speed (2.8 tiles/s) cannot retreat in time.
+        float frontEnemyY = maxY + 10f;
+        var activePieces = BattleSaveData.I != null ? BattleSaveData.I.Pieces : null;
+        if (activePieces != null)
+        {
+            for (int i = 0; i < activePieces.Count; i++)
+            {
+                var inst = activePieces[i];
+                if (IsHarmlessPiece(inst)) continue;
+                float ey = inst.Obj.transform.position.y;
+                if (ey < frontEnemyY) frontEnemyY = ey;
+            }
+        }
+        float normalPickupCeilingY = Mathf.Max(minY + 1.2f, frontEnemyY - 2.6f);
+        float urgentPickupCeilingY = Mathf.Max(minY + 1.5f, frontEnemyY - 1.6f);
+
+        // Scan 100% of PickupPool (NEVER return early when buffer fills!)
+        // If > MaxSafePickups exist on screen, keep the highest-priority / closest ones so lower-arena gems are NEVER dropped.
+        var pools = PoolMgr.I.PickupPool;
+        for (int p = 0; p < pools.Length; p++)
+        {
+            var pool = pools[p];
+            if (pool == null)
+            {
+                continue;
+            }
+            int count = pool.Count;
+            for (int i = 0; i < count; i++)
+            {
+                PickupObj obj = pool[i];
+                if (obj == null || !obj.gameObject.activeInHierarchy || obj.CurState != PickupObjState.kIdle || obj.Inst == null)
+                {
+                    continue;
+                }
+
+                Vector2 pos = obj.transform.position;
+                // Allow pickups slightly below minY / outside side walls if still within PickupRange!
+                if (pos.y < minY - pullRange || pos.y > maxY + pullRange * 0.5f
+                    || pos.x < minX - pullRange || pos.x > maxX + pullRange)
+                {
+                    continue;
+                }
+
+                float baseVal = 0f;
+                bool isUrgent = false;
+                bool isXp = false;
+
+                switch (obj.Inst.Type)
+                {
+                    case PickupType.kFuser:
+                        baseVal = 120f;
+                        isUrgent = true;
+                        break;
+                    case PickupType.kHealth:
+                        if (hpRatio >= 0.98f) continue;
+                        if (hpRatio < 0.55f)
+                        {
+                            baseVal = 110f + (0.55f - hpRatio) * 120f;
+                            isUrgent = true;
+                        }
+                        else
+                        {
+                            baseVal = 36f;
+                        }
+                        break;
+                    case PickupType.kMagnet:
+                        baseVal = 95f;
+                        isUrgent = true;
+                        break;
+                    case PickupType.kBlueprint:
+                    case PickupType.kEgg:
+                    case PickupType.kGear:
+                    case PickupType.kGearDLC:
+                        baseVal = 85f;
+                        isUrgent = true;
+                        break;
+                    case PickupType.kGemBag:
+                    case PickupType.kRainbowGem:
+                        baseVal = 48f;
+                        isXp = true;
+                        break;
+                    case PickupType.kXP4:
+                        baseVal = 38f;
+                        isXp = true;
+                        break;
+                    case PickupType.kXP3:
+                        baseVal = 32f;
+                        isXp = true;
+                        break;
+                    case PickupType.kGoldBagSmall:
+                        baseVal = 28f;
+                        break;
+                    case PickupType.kWheat:
+                    case PickupType.kWood:
+                    case PickupType.kStone:
+                        baseVal = 24f;
+                        break;
+                    case PickupType.kXP2:
+                        baseVal = 22f;
+                        isXp = true;
+                        break;
+                    case PickupType.kGold:
+                        baseVal = 18f;
+                        break;
+                    case PickupType.kXP:
+                        baseVal = 15f;
+                        isXp = true;
+                        break;
+                    case PickupType.kGoldSmall:
+                        baseVal = 12f;
+                        break;
+                    default:
+                        continue;
+                }
+
+                Vector2 targetPos = ClampToArena(pos, minX, maxX, minY, maxY);
+                float maxAllowedY = isUrgent ? urgentPickupCeilingY : normalPickupCeilingY;
+                if (targetPos.y > maxAllowedY || EvaluateEnemyDanger(targetPos) >= 5f)
+                {
+                    // Gem is too high near enemy frontline or inside a punch zone: try finding a safe standoff point
+                    // within PickupRange (magnet radius) below the ceiling so we can pull it safely without getting punched!
+                    if (!TryFindPickupStandoff(pos, pullRange, minX, maxX, minY, Mathf.Min(maxY, maxAllowedY), out targetPos))
+                    {
+                        continue;
+                    }
+                }
+
+                var entry = new SafePickup
+                {
+                    Pos = targetPos,
+                    BaseValue = baseVal,
+                    IsUrgent = isUrgent,
+                    IsXp = isXp
+                };
+
+                if (_safePickupCount < MaxSafePickups)
+                {
+                    SafePickups[_safePickupCount++] = entry;
+                }
+                else
+                {
+                    // Replace the weakest/farthest entry if this pickup is better
+                    float newRank = baseVal - Vector2.Distance(curPos, targetPos) * 1.15f + (isUrgent ? 200f : 0f);
+                    int worstIdx = -1;
+                    float worstRank = newRank;
+                    for (int k = 0; k < _safePickupCount; k++)
+                    {
+                        SafePickup ex = SafePickups[k];
+                        float exRank = ex.BaseValue - Vector2.Distance(curPos, ex.Pos) * 1.15f + (ex.IsUrgent ? 200f : 0f);
+                        if (exRank < worstRank)
+                        {
+                            worstRank = exRank;
+                            worstIdx = k;
+                        }
+                    }
+                    if (worstIdx >= 0)
+                    {
+                        SafePickups[worstIdx] = entry;
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool TryFindPickupStandoff(
+        Vector2 gemPos,
+        float pullRange,
+        float minX,
+        float maxX,
+        float minY,
+        float maxY,
+        out Vector2 safeStandPos)
+    {
+        safeStandPos = gemPos;
+        float r = pullRange - 0.22f;
+        if (r < 0.45f)
+        {
+            return false;
+        }
+
+        // Prefer standing below or to the sides of the gem (away from descending enemies)
+        Vector2[] dirs =
+        {
+            new Vector2(0f, -1f),
+            new Vector2(-0.707f, -0.707f),
+            new Vector2(0.707f, -0.707f),
+            new Vector2(-1f, 0f),
+            new Vector2(1f, 0f),
+            new Vector2(-0.707f, 0.707f),
+            new Vector2(0.707f, 0.707f),
+            new Vector2(0f, 1f)
+        };
+
+        float bestDanger = 5f;
+        bool found = false;
+        for (int i = 0; i < dirs.Length; i++)
+        {
+            Vector2 cand = ClampToArena(gemPos + dirs[i] * r, minX, maxX, minY, maxY);
+            // Verify the clamped standoff point is still actually inside PickupRange of the gem
+            if (Vector2.Distance(cand, gemPos) > pullRange - 0.12f)
+            {
+                continue;
+            }
+            float danger = EvaluateEnemyDanger(cand);
+            if (danger < bestDanger)
+            {
+                bestDanger = danger;
+                safeStandPos = cand;
+                found = true;
+                if (danger < 0.5f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static bool TryFindBestSafePickup(
+        Vector2 curPos,
+        out Vector2 bestPos,
+        out float bestPriority,
+        out bool isUrgent)
+    {
+        bestPos = curPos;
+        bestPriority = float.NegativeInfinity;
+        isUrgent = false;
+
+        if (_safePickupCount == 0)
+        {
+            return false;
+        }
+
+        bool found = false;
+        for (int i = 0; i < _safePickupCount; i++)
+        {
+            SafePickup sp = SafePickups[i];
+            float dist = Vector2.Distance(curPos, sp.Pos);
+            if (!sp.IsUrgent && dist > 12.0f)
+            {
+                continue;
+            }
+
+            float clusterBonus = 0f;
+            if (sp.IsXp)
+            {
+                for (int j = 0; j < _safePickupCount; j++)
+                {
+                    if (i == j) continue;
+                    if ((SafePickups[j].Pos - sp.Pos).sqrMagnitude <= 5.76f) // 2.4^2
+                    {
+                        clusterBonus += SafePickups[j].IsXp ? 3.5f : 2.0f;
+                        if (clusterBonus >= 25f)
+                        {
+                            clusterBonus = 25f;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Gentle distance decay so even single kXP gems across the lower arena stay positive (> 0)
+            // and never get silently dropped just because they are 2+ units away.
+            float distPenalty = sp.IsUrgent ? (dist * 1.4f) : (dist * 1.15f);
+            float score = sp.BaseValue + clusterBonus - distPenalty;
+            if (score > bestPriority)
+            {
+                bestPriority = score;
+                bestPos = sp.Pos;
+                isUrgent = sp.IsUrgent;
+                found = true;
+            }
+        }
+
+        return found && bestPriority > 0f;
+    }
+
     private static Vector2 ResolveTacticalGoal(
         Vector2 curPos,
         Vector2 origTgtPos,
@@ -1056,7 +1713,13 @@ public static class MoveBrain
         float minY,
         float maxY)
     {
-        if (_hasTacticalGoal && (now - _lastTacticalEvalTime) < TacticalReevalInterval)
+        // Always refresh safe pickups quickly (used both for tactical goal and opportunistic dodge)
+        CollectSafePickups(curPos, minX, maxX, minY, maxY);
+
+        // Invalidate cache early if we already arrived at the previous tactical goal (e.g. just picked up a gem)
+        if (_hasTacticalGoal
+            && (now - _lastTacticalEvalTime) < TacticalReevalInterval
+            && (_tacticalGoal - curPos).sqrMagnitude > 0.42f)
         {
             return _tacticalGoal;
         }
@@ -1064,10 +1727,37 @@ public static class MoveBrain
         _lastTacticalEvalTime = now;
         float volleyDmg = RadicalBrain.EstimateVolleyDamage();
 
-        // 1. Scan approaching enemies early, separating killable/boss threats vs skipped tanks
         FindApproachingThreats(curPos, attackY, volleyDmg, out GridPieceInst killableThreat, out GridPieceInst skippedTank);
+        bool hasPickup = TryFindBestSafePickup(curPos, out Vector2 pickupPos, out float pickupPriority, out bool isUrgentPickup);
 
-        // 2. If there is an urgent killable threat or Mini-Boss, stand safely outside its punch radius in front of it
+        // 1. Urgent pickups (Fuser, Magnet, low-HP Health, Blueprint/Egg) always take top tactical priority!
+        if (hasPickup && isUrgentPickup)
+        {
+            _tacticalGoal = pickupPos;
+            _hasTacticalGoal = true;
+            _lastGoalKind = "urgentPickup";
+            return pickupPos;
+        }
+
+        // 2. Sweep safe gems/pickups freely when no enemy is pressuring the lower arena.
+        //    If a killable threat / Boss is actively closing in (<= attackY + 5.2f), intercept it first
+        //    so fast ball-return melts it before it can overrun into melee range (only grabbing gems right next to us <= 3.0u).
+        if (hasPickup)
+        {
+            bool enemyPressuring = killableThreat != null
+                && killableThreat.Obj != null
+                && killableThreat.Obj.transform.position.y <= attackY + 5.2f
+                && Vector2.Distance(curPos, pickupPos) > 3.0f;
+            if (!enemyPressuring)
+            {
+                _tacticalGoal = pickupPos;
+                _hasTacticalGoal = true;
+                _lastGoalKind = "pickup";
+                return pickupPos;
+            }
+        }
+
+        // 3. Direct intercept of killable threat / Boss
         if (killableThreat != null && killableThreat.Obj != null)
         {
             Vector2 ePos = killableThreat.Obj.transform.position;
@@ -1077,11 +1767,20 @@ public static class MoveBrain
             {
                 _tacticalGoal = interceptPos;
                 _hasTacticalGoal = true;
+                _lastGoalKind = isBoss ? "bossIntercept" : "intercept";
                 return interceptPos;
             }
         }
 
-        // 3. Allow collecting a nearby safe pickup when no urgent enemy needs intercepting
+        // 4. Normal nearby safe pickup (from our smart scanner, with vanilla origTgtPos as fallback)
+        if (hasPickup)
+        {
+            _tacticalGoal = pickupPos;
+            _hasTacticalGoal = true;
+            _lastGoalKind = "pickupFallback";
+            return pickupPos;
+        }
+
         if ((origTgtPos - curPos).sqrMagnitude > 0.35f && Vector2.Distance(curPos, origTgtPos) < 6.0f)
         {
             Vector2 clampedOrig = ClampToArena(origTgtPos, minX, maxX, minY, maxY);
@@ -1089,11 +1788,11 @@ public static class MoveBrain
             {
                 _tacticalGoal = clampedOrig;
                 _hasTacticalGoal = true;
+                _lastGoalKind = "origPickup";
                 return clampedOrig;
             }
         }
 
-        // 4. Pick the best open-lane / flanking vantage point
         Vector2 bestPos = curPos;
         float bestScore = RadicalBrain.EvaluateBestPositionScore(curPos, volleyDmg) + 8f;
 
@@ -1120,11 +1819,12 @@ public static class MoveBrain
             }
         }
 
+        // Keep default combat bands comfortably ABOVE the bottom wall (minY + 1.6f) so we always have room to maneuver
         float[] yBands =
         {
-            minY + 0.35f,
-            Mathf.Clamp(attackY + 1.8f, minY, maxY),
-            Mathf.Clamp(attackY + 3.6f, minY, maxY)
+            Mathf.Clamp(minY + 1.6f, minY, maxY),
+            Mathf.Clamp(attackY + 2.0f, minY, maxY),
+            Mathf.Clamp(attackY + 3.8f, minY, maxY)
         };
         const int xSamples = 5;
         for (int iy = 0; iy < yBands.Length; iy++)
@@ -1132,7 +1832,7 @@ public static class MoveBrain
             for (int ix = 0; ix < xSamples; ix++)
             {
                 float tx = (float)ix / (xSamples - 1);
-                float cx = Mathf.Lerp(minX + 0.45f, maxX - 0.45f, tx);
+                float cx = Mathf.Lerp(minX + 0.65f, maxX - 0.65f, tx);
                 Vector2 cand = new Vector2(cx, yBands[iy]);
                 EvaluateVantageCandidate(curPos, cand, volleyDmg, skippedTank, ref bestPos, ref bestScore);
             }
@@ -1140,6 +1840,7 @@ public static class MoveBrain
 
         _tacticalGoal = bestPos;
         _hasTacticalGoal = true;
+        _lastGoalKind = skippedTank != null ? "flankTank" : "vantage";
         return bestPos;
     }
 
@@ -1252,14 +1953,15 @@ public static class MoveBrain
         float maxY,
         out Vector2 target)
     {
-        float safeY1 = -(punchR + EnemyPunchExtraOverhead + (isBoss ? 0.9f : 0.35f));
-        float safeY2 = safeY1 - 1.0f;
+        float safeY1 = -(punchR + EnemyPunchExtraOverhead + (isBoss ? 0.65f : 0.30f));
+        float safeY2 = safeY1 - 0.9f;
         float[] dxOffsets = { 0f, -1.3f, 1.3f, -2.6f, 2.6f };
         float[] dyOffsets = { safeY1, safeY2 };
 
         for (int iy = 0; iy < dyOffsets.Length; iy++)
         {
-            float cy = Mathf.Clamp(ePos.y + dyOffsets[iy], minY, maxY);
+            // Avoid pinning intercept right on the bottom border unless forced
+            float cy = Mathf.Clamp(ePos.y + dyOffsets[iy], Mathf.Min(maxY, minY + 1.2f), maxY);
             for (int ix = 0; ix < dxOffsets.Length; ix++)
             {
                 float cx = Mathf.Clamp(ePos.x + dxOffsets[ix], minX, maxX);
